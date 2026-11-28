@@ -93,7 +93,7 @@ Opening it from the Home Screen matters on Apple devices: Safari deletes a websi
 
 ## Where your data lives
 
-There is **no login**. Each device keeps its library in the browser's storage (IndexedDB): books, page photos, covers, notes, saved words, reading progress and settings. It stays across restarts and works offline. Optionally, an [online copy](#online-copy-neon-postgresql) in your own Neon database keeps devices in sync.
+There is **no login and no account**: the app opens straight into your library. Each device keeps its library in the browser's storage (IndexedDB): books, page photos, covers, notes, saved words, reading progress and settings. It stays across restarts and works offline. Optionally, an [online copy](#online-copy-neon-postgresql) in your own Neon database keeps devices in sync.
 
 - **Protected storage**: Shruti asks the browser to keep its data permanently. Browsers grant this to installed apps (see above). Settings shows whether it is protected and how much space the library uses.
 - **Backup and restore**: Settings → *Your library on this device*:
@@ -159,13 +159,9 @@ Copy `.env.example` to `.env` for local development; on Vercel, add them under *
 |---|---|---|
 | `DATABASE_URL` | Server only (`api/`): Neon PostgreSQL connection string | Online copy |
 | `SHRUTI_PASSCODE` | Server only (`api/`): passcode every request must send | Online copy |
-| `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` | Browser: optional Supabase login and sync | Optional; leave empty to run without login |
 
 > Variables starting with `VITE_` are built into the website and visible to anyone. **Never put the database URL or the passcode in a `VITE_` variable.** They are read only by the functions in `api/`, never by the browser.
 
-### Optional: Supabase login and sync
-
-The app can also sync through Supabase with email login. It stays switched off unless both `VITE_SUPABASE_*` values are set. To use it: create a Supabase project, run `supabase/schema.sql` in its SQL Editor, and set the two values from **Project Settings → API**.
 
 ---
 
@@ -182,7 +178,6 @@ The app can also sync through Supabase with email login. It stays switched off u
 | Real book covers | Open Library Covers API | `src/lib/covers.js` |
 | Icons | lucide-react | |
 | Online copy | Vercel functions + Neon PostgreSQL (`@neondatabase/serverless`) | `api/`, `src/cloud/online.js` |
-| Optional login & sync | Supabase | `src/cloud/`, `supabase/schema.sql` |
 
 Notes:
 - OCR, books and looked-up meanings work offline after first use; online voices need internet.
@@ -200,17 +195,16 @@ Shruti/
 ├── vercel.json             route everything except /api to the app (Vercel)
 ├── api/                    online copy: Vercel functions (health, sync, blob) talking to Neon
 ├── public/                 icons, favicon, Netlify redirects
-├── supabase/schema.sql     optional Supabase tables, storage and access rules
 └── src/
     ├── main.jsx            start-up (install prompt, storage protection)
     ├── App.jsx             app window, navigation, routes
     ├── db.js               IndexedDB tables and all data changes
     ├── settings.js         per-device preferences
     ├── styles.css          all styles (theme variables at the top)
-    ├── pages/              Home, Library, BookDetail, Reader, Words, Stats, Settings, Login
+    ├── pages/              Home, Library, BookDetail, Reader, Words, Stats, Settings
     ├── components/         reusable parts (cover, open book, panels, pickers…)
     ├── lib/                OCR, speech, meanings, covers, backup, progress, stats…
-    └── cloud/              online copy sync (online.js) and optional Supabase login and sync
+    └── cloud/              online copy sync (online.js)
 ```
 
 ---

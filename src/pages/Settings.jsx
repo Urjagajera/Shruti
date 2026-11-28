@@ -1,18 +1,14 @@
-import { Volume2, LogOut, RefreshCw, Download } from 'lucide-react'
-import { useAuth } from '../cloud/auth'
+import { Volume2, Download } from 'lucide-react'
 import ThemePicker from '../components/ThemePicker'
 import SampleBooksButton from '../components/SampleBooksButton'
 import DeviceLibrary from '../components/DeviceLibrary'
 import OnlineCopy from '../components/OnlineCopy'
-import { useSyncStatus, syncNow } from '../cloud/sync'
 import { useSettings, setSettings } from '../settings'
 import { useVoices, findVoice, synthSupported } from '../lib/speech'
 import { MEANING_LANGS, meaningLangOf } from '../lib/meaning'
 import { useInstallPrompt } from '../lib/install'
 
 export default function Settings() {
-  const { cloudEnabled, user, signOut } = useAuth()
-  const sync = useSyncStatus()
   const settings = useSettings()
   const voices = useVoices()
   const { available: canInstall, install } = useInstallPrompt()
@@ -26,13 +22,6 @@ export default function Settings() {
     u.rate = settings.rate
     speechSynthesis.speak(u)
   }
-
-  const syncText = {
-    idle: sync.lastSynced ? `Up to date (${new Date(sync.lastSynced).toLocaleTimeString()})` : 'Waiting to sync',
-    syncing: 'Syncing…',
-    offline: 'Offline — changes are saved on this device and will upload later',
-    error: `Sync problem: ${sync.error}`,
-  }[sync.state]
 
   return (
     <main className="page narrow">
@@ -48,26 +37,7 @@ export default function Settings() {
         <ThemePicker />
       </section>
 
-      {/* Login and cloud sync only appear once Supabase keys are added (see README) */}
-      {cloudEnabled && (
-        <section className="card stack">
-          <h2>Account</h2>
-          <p>
-            Signed in as <strong>{user?.email}</strong>
-          </p>
-          <p className="muted small">{syncText}</p>
-          <div className="row">
-            <button className="btn" onClick={syncNow}>
-              <RefreshCw size={16} /> Sync now
-            </button>
-            <button className="btn ghost danger" onClick={signOut}>
-              <LogOut size={16} /> Sign out
-            </button>
-          </div>
-        </section>
-      )}
-
-      {!cloudEnabled && <OnlineCopy />}
+      <OnlineCopy />
 
       <DeviceLibrary />
 

@@ -1,7 +1,7 @@
 import Dexie from 'dexie'
 
 // Local-first storage. Everything lives in IndexedDB so books work offline;
-// rows marked dirty=1 are pushed to Supabase by cloud/sync.js when online.
+// rows marked dirty=1 are sent to the online copy by cloud/online.js (if connected).
 export const db = new Dexie('shruti')
 
 db.version(1).stores({
@@ -63,8 +63,6 @@ export async function createBook(fields) {
     font: fields.font || 'serif',
     fontSize: fields.fontSize || 19,
     coverBlob: fields.coverBlob || null, // photo used as the cover (optional)
-    coverPath: null, // where that photo lives in cloud storage
-    oldCoverPath: null, // replaced photo to delete from the cloud on next sync
     createdAt: now,
     ...fresh(),
   }
@@ -97,13 +95,9 @@ export async function changeFontSize(id, delta) {
 
 // Set (blob) or remove (null) a book's cover photo
 export async function setBookCover(id, blob) {
-  const book = await db.books.get(id)
-  if (!book) return
   await updateBook(id, {
     coverBlob: blob,
     coverBlobRef: null, // new photo: the online copy uploads it on the next sync
-    coverPath: null,
-    oldCoverPath: book.coverPath || book.oldCoverPath || null,
   })
 }
 
@@ -139,7 +133,6 @@ export async function addPage(bookId, { text, imageBlob, chapterTitle }) {
     text: text || '',
     chapterTitle: chapterTitle || '',
     imageBlob: imageBlob || null,
-    imagePath: null,
     ...fresh(),
   }
   await db.pages.add(page)

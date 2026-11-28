@@ -1,36 +1,63 @@
 import { useEffect, useRef, useState } from 'react'
-import { Camera, Images, RotateCw, X } from 'lucide-react'
+import { Camera, Images, Crop, X } from 'lucide-react'
 import { addPage, uid } from '../db'
-import { prepareImage } from '../lib/image'
+import { prepareImage, previewUrl, isFullQuad } from '../lib/image'
 import { recognize } from '../lib/ocr'
+import Cropper from './Cropper'
 
-// Pick or take photos, rotate them if needed, then convert each to a page with OCR.
+// Take or pick photos → crop each to the page (opens straight away) → read the text into pages.
 export default function AddPages({ bookId, onDone }) {
   const [items, setItems] = useState([])
   const [busy, setBusy] = useState(false)
+  const [cropQueue, setCropQueue] = useState([]) // ids still to crop, in order
   const galleryRef = useRef()
   const cameraRef = useRef()
   const itemsRef = useRef(items)
   itemsRef.current = items
 
-  useEffect(() => () => itemsRef.current.forEach((it) => URL.revokeObjectURL(it.url)), [])
+  useEffect(() => () => itemsRef.current.forEach((it) => it.thumb && URL.revokeObjectURL(it.thumb)), [])
 
   const patch = (id, fields) => setItems((list) => list.map((it) => (it.id === id ? { ...it, ...fields } : it)))
 
+  async function setThumb(id, file, edit) {
+    const url = await previewUrl(file, edit)
+    setItems((list) =>
+      list.map((it) => {
+        if (it.id !== id) return it
+        if (it.thumb) URL.revokeObjectURL(it.thumb)
+        return { ...it, thumb: url }
+      }),
+    )
+  }
+
   function addFiles(fileList) {
     const files = [...fileList].filter((f) => f.type.startsWith('image/'))
-    setItems((list) => [
-      ...list,
-      ...files.map((file) => ({ id: uid(), file, url: URL.createObjectURL(file), rotation: 0, status: 'ready', progress: 0 })),
-    ])
+    if (!files.length) return
+    const fresh = files.map((file) => ({ id: uid(), file, edit: { rotation: 0, quad: null }, thumb: null, status: 'ready', progress: 0 }))
+    setItems((list) => [...list, ...fresh])
+    fresh.forEach((it) => setThumb(it.id, it.file, it.edit))
+    // open the crop screen for the new photos, one after another
+    setCropQueue((q) => [...q, ...fresh.map((it) => it.id)])
   }
 
   function remove(id) {
     setItems((list) => {
       const it = list.find((x) => x.id === id)
-      if (it) URL.revokeObjectURL(it.url)
+      if (it?.thumb) URL.revokeObjectURL(it.thumb)
       return list.filter((x) => x.id !== id)
     })
+    setCropQueue((q) => q.filter((x) => x !== id))
+  }
+
+  const cropping = items.find((it) => it.id === cropQueue[0])
+  const cropIndex = cropping ? items.indexOf(cropping) : -1
+
+  function finishCrop(edit) {
+    if (edit) {
+      patch(cropping.id, { edit })
+      setThumb(cropping.id, cropping.file, edit)
+    }
+    setCropQueue((q) => q.slice(1))
   }
 
   async function convertAll() {
@@ -41,7 +68,7 @@ export default function AddPages({ bookId, onDone }) {
       if (it.status === 'done') continue
       try {
         patch(it.id, { status: 'working', label: 'Preparing photo…', progress: 0 })
-        const { blob, ocrCanvas } = await prepareImage(it.file, it.rotation)
+        const { blob, ocrCanvas } = await prepareImage(it.file, it.edit)
         const text = await recognize(ocrCanvas, ({ label, progress }) => patch(it.id, { label, progress }))
         await addPage(bookId, { text, imageBlob: blob })
         patch(it.id, { status: 'done', label: text ? 'Added' : 'Added (no text found, you can type it)' })
@@ -51,16 +78,14 @@ export default function AddPages({ bookId, onDone }) {
         failed++
         patch(it.id, {
           status: 'error',
-          label: navigator.onLine
-            ? 'Could not read this photo.'
-            : 'Offline: the text reader needs internet the first time it is used.',
+          label: navigator.onLine ? 'Could not read this photo.' : 'Offline: the text reader needs internet the first time it is used.',
         })
       }
     }
     setBusy(false)
     // Clear finished items, keep failed ones so they can be retried
     setItems((list) => {
-      list.filter((x) => x.status === 'done').forEach((x) => URL.revokeObjectURL(x.url))
+      list.filter((x) => x.status === 'done').forEach((x) => x.thumb && URL.revokeObjectURL(x.thumb))
       return list.filter((x) => x.status !== 'done')
     })
     if (done && !failed) onDone?.(done)
@@ -84,25 +109,24 @@ export default function AddPages({ bookId, onDone }) {
         <input ref={cameraRef} type="file" accept="image/*" capture="environment" hidden onChange={(e) => (addFiles(e.target.files), (e.target.value = ''))} />
         <input ref={galleryRef} type="file" accept="image/*" multiple hidden onChange={(e) => (addFiles(e.target.files), (e.target.value = ''))} />
       </div>
-      <p className="muted small">Tip: flat page, good light, whole page in the frame. Pages are added in this order.</p>
+      <p className="muted small">Tips: good light, page as flat as you can, phone held straight above it. You will crop each photo to the page next.</p>
 
       {items.length > 0 && (
         <>
           <ul className="upload-list">
             {items.map((it, n) => (
               <li key={it.id} className={`upload-item ${it.status}`}>
-                <div className="thumb-wrap">
-                  <img src={it.url} alt={`Photo ${n + 1}`} style={{ transform: `rotate(${it.rotation}deg)` }} />
-                </div>
+                <div className="thumb-wrap">{it.thumb ? <img src={it.thumb} alt={`Photo ${n + 1}`} /> : <span className="muted small">…</span>}</div>
                 <div className="upload-info">
                   <strong>Photo {n + 1}</strong>
+                  {!it.label && it.edit.quad && !isFullQuad(it.edit.quad) && <span className="crop-tag">Cropped to the page</span>}
                   {it.label && <span className="small">{it.label}</span>}
                   {it.status === 'working' && <progress value={it.progress} max="1" />}
                 </div>
                 {!busy && it.status !== 'done' && (
                   <div className="row">
-                    <button className="icon-btn" title="Rotate" aria-label="Rotate" onClick={() => patch(it.id, { rotation: (it.rotation + 90) % 360 })}>
-                      <RotateCw size={18} />
+                    <button className="icon-btn" title="Crop" aria-label="Crop" onClick={() => setCropQueue((q) => [it.id, ...q.filter((x) => x !== it.id)])}>
+                      <Crop size={18} />
                     </button>
                     <button className="icon-btn" title="Remove" aria-label="Remove" onClick={() => remove(it.id)}>
                       <X size={18} />
@@ -112,10 +136,23 @@ export default function AddPages({ bookId, onDone }) {
               </li>
             ))}
           </ul>
-          <button className="btn primary" onClick={convertAll} disabled={busy || !pending}>
+          <button className="btn primary" onClick={convertAll} disabled={busy || !pending || Boolean(cropping)}>
             {busy ? 'Converting…' : `Convert ${pending} ${pending === 1 ? 'photo' : 'photos'} to pages`}
           </button>
         </>
+      )}
+
+      {cropping && (
+        <Cropper
+          key={cropping.id}
+          file={cropping.file}
+          initial={cropping.edit.quad ? cropping.edit : null}
+          title={cropQueue.length > 1 ? `Crop photo ${cropIndex + 1} (${cropQueue.length} to go)` : `Crop photo ${cropIndex + 1}`}
+          onDone={(edit) => finishCrop(edit)}
+          onSkip={() => finishCrop(null)}
+          onClose={() => setCropQueue([])}
+          doneLabel={cropQueue.length > 1 ? 'Done, next photo' : 'Done'}
+        />
       )}
     </div>
   )

@@ -7,3 +7,6 @@ dev-dist
 
 # local tool settings
 .claude/
+
+# local OCR test harness
+.ocr-test/

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ImagePlus, Trash2, Globe } from 'lucide-react'
 import CoverSearch from './CoverSearch'
 import CategoryPicker from './CategoryPicker'
+import Cropper from './Cropper'
 import { TEXTURES, FONTS, COVER_COLORS } from '../db'
 import { prepareCover } from '../lib/image'
 import Cover from './Cover'
@@ -25,21 +26,24 @@ export default function BookForm({ initial = {}, submitLabel = 'Save', onSubmit,
 
   useEffect(() => () => cover.url && URL.revokeObjectURL(cover.url), [cover.url])
 
-  async function pickCover(file) {
+  // A chosen photo opens the crop screen first; the crop becomes the cover
+  const [cropFile, setCropFile] = useState(null)
+
+  async function pickCover(file, edit) {
     if (!file) return
     setCover((c) => ({ ...c, busy: true, error: null }))
     try {
-      const blob = await prepareCover(file)
+      const blob = await prepareCover(file, edit)
       setCover({ changed: true, blob, url: URL.createObjectURL(blob), busy: false, error: null })
     } catch {
       setCover((c) => ({ ...c, busy: false, error: 'Could not use that image. Try another photo.' }))
     }
   }
 
-  const hasStoredPhoto = !cover.changed && (initial.coverBlob || initial.coverPath)
+  const hasStoredPhoto = !cover.changed && initial.coverBlob
   const hasPhoto = cover.changed ? Boolean(cover.blob) : Boolean(hasStoredPhoto)
   // What the preview shows: new photo, stored photo, or the drawn cover
-  const previewBook = cover.changed ? { ...form } : { ...form, coverBlob: initial.coverBlob, coverPath: initial.coverPath }
+  const previewBook = cover.changed ? { ...form } : { ...form, coverBlob: initial.coverBlob }
 
   return (
     <form
@@ -51,7 +55,20 @@ export default function BookForm({ initial = {}, submitLabel = 'Save', onSubmit,
     >
       <div className="cover-editor">
         <Cover book={previewBook} size="md" imageUrl={cover.changed ? cover.url : undefined} />
-        <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => (pickCover(e.target.files[0]), (e.target.value = ''))} />
+        <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => (e.target.files[0] && setCropFile(e.target.files[0]), (e.target.value = ''))} />
+        {cropFile && (
+          <Cropper
+            file={cropFile}
+            title="Crop the cover"
+            hint="Drag the corners to the edges of the book's cover."
+            doneLabel="Use as cover"
+            onClose={() => setCropFile(null)}
+            onDone={(edit) => {
+              pickCover(cropFile, edit)
+              setCropFile(null)
+            }}
+          />
+        )}
         <button type="button" className="btn sm" onClick={() => fileRef.current.click()} disabled={cover.busy}>
           <ImagePlus size={16} /> {cover.busy ? 'Loading…' : hasPhoto ? 'Change photo' : 'Upload cover photo'}
         </button>

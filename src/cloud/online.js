@@ -12,8 +12,9 @@ import { getAllProgress, replaceAllProgress } from '../lib/progress'
 const KEY = 'shruti-online'
 const TABLES = ['books', 'pages', 'marks', 'vocab']
 const BLOB_FIELD = { books: 'coverBlob', pages: 'imageBlob' }
-// fields that only make sense on this device (or for the optional Supabase sync)
-const LOCAL_ONLY = ['dirty', 'coverPath', 'oldCoverPath', 'imagePath', 'coverBlob', 'imageBlob']
+// fields that stay on this device (images travel separately; the others are
+// left over from an older sync design and may still exist in some saved books)
+const LOCAL_ONLY = ['dirty', 'coverBlob', 'imageBlob', 'coverPath', 'oldCoverPath', 'imagePath']
 const PUSH_CHUNK = 150
 
 // ---------- saved connection ----------

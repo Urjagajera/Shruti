@@ -1,5 +1,4 @@
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom'
-import { useAuth } from './cloud/auth'
 import Nav from './components/Nav'
 import TopBar from './components/TopBar'
 import Home from './pages/Home'
@@ -8,17 +7,13 @@ import BookDetail from './pages/BookDetail'
 import Reader from './pages/Reader'
 import Words from './pages/Words'
 import Stats from './pages/Stats'
-import Login from './pages/Login'
 import Settings from './pages/Settings'
 import { useApplyTheme } from './lib/theme'
 
+// No login: the app opens straight into the library.
 export default function App() {
   useApplyTheme()
-  const { cloudEnabled, ready, user } = useAuth()
   const location = useLocation()
-
-  if (!ready) return <div className="center-screen">Loading…</div>
-  if (cloudEnabled && !user) return <Login />
 
   // The reader is full screen, without the app navigation
   if (/^\/book\/[^/]+\/read$/.test(location.pathname)) {

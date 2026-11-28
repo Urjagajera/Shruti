@@ -3,34 +3,26 @@ import { Link, useNavigate } from 'react-router-dom'
 import { Search, Cloud, CloudOff, RefreshCw, Sun, Moon } from 'lucide-react'
 import { useSettings, setSettings } from '../settings'
 import { useSystemDark, isDarkMode } from '../lib/theme'
-import { useAuth } from '../cloud/auth'
-import { useSyncStatus } from '../cloud/sync'
 import { useOnlineStatus } from '../cloud/online'
 
+// There are no accounts, so the reader is simply "Reader".
 export function useReaderName() {
-  const { user } = useAuth()
-  const email = user?.email
-  if (!email) return 'Reader'
-  const name = email.split('@')[0].replace(/[._-]+/g, ' ').replace(/\d+/g, '').trim()
-  return name ? name.replace(/\b\w/g, (c) => c.toUpperCase()) : 'Reader'
+  return 'Reader'
 }
 
-// Search on the left, the reader's name on the right.
+// Search on the left; the light/dark switch (phones) and sync status on the right.
 export default function TopBar() {
   const navigate = useNavigate()
   const [q, setQ] = useState('')
-  const { cloudEnabled } = useAuth()
-  const supabaseSync = useSyncStatus()
   const online = useOnlineStatus()
   const name = useReaderName()
   const { themeMode } = useSettings()
   const dark = isDarkMode(themeMode, useSystemDark())
 
-  // Supabase login (optional) or the passcode online copy; otherwise this device only
-  const sync = cloudEnabled ? supabaseSync : online
-  const syncing = cloudEnabled || online.state !== 'off'
-  const SyncIcon = !syncing || ['offline', 'error', 'locked'].includes(sync.state) ? CloudOff : sync.state === 'syncing' ? RefreshCw : Cloud
-  const status = !syncing ? 'On this device' : { syncing: 'Syncing…', offline: 'Offline', error: 'Sync issue', locked: 'Passcode needed' }[sync.state] || 'Synced'
+  // Online copy (passcode) if this device is connected; otherwise this device only
+  const syncing = online.state !== 'off'
+  const SyncIcon = !syncing || ['offline', 'error', 'locked'].includes(online.state) ? CloudOff : online.state === 'syncing' ? RefreshCw : Cloud
+  const status = !syncing ? 'On this device' : { syncing: 'Syncing…', offline: 'Offline', error: 'Sync issue', locked: 'Passcode needed' }[online.state] || 'Synced'
 
   return (
     <header className="topbar">
@@ -53,12 +45,12 @@ export default function TopBar() {
       >
         {dark ? <Sun size={20} /> : <Moon size={20} />}
       </button>
-      <Link to="/settings" className="topbar-user" title={sync.error || status}>
+      <Link to="/settings" className="topbar-user" title={online.error || status}>
         <span className="avatar">{name.charAt(0).toUpperCase()}</span>
         <span className="topbar-user-text">
           <strong>{name}</strong>
           <small>
-            <SyncIcon size={11} className={sync.state === 'syncing' ? 'spin' : ''} /> {status}
+            <SyncIcon size={11} className={online.state === 'syncing' ? 'spin' : ''} /> {status}
           </small>
         </span>
       </Link>
