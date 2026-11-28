@@ -1051,3 +1051,22 @@ a.cat-tag:hover { background: color-mix(in srgb, var(--cat) 20%, transparent); }
   .cropper-stage { padding: 8px; }
   .cropper-frame img { max-height: 52vh; }
 }
+
+/* ---------- reader: quick text size ---------- */
+.size-quick { display: flex; align-items: center; gap: 2px; padding: 0 4px; border-right: 1px solid var(--border); margin-right: 2px; }
+.size-quick-btn { font-family: var(--font-book); font-weight: 600; font-size: 0.95rem; }
+.size-quick-btn.big { font-size: 1.25rem; }
+.size-quick-btn sup { font-size: 0.6em; margin-left: 1px; }
+.upload-item.done.warn { opacity: 1; border-color: color-mix(in srgb, var(--accent) 55%, transparent); background: color-mix(in srgb, var(--accent) 6%, transparent); }
+
+/* ---------- voice picker: 2 female + 2 male ---------- */
+.voice-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.voice-card {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left;
+  padding: 10px 12px; border-radius: 12px; border: 1.5px solid var(--border);
+  background: var(--surface, transparent); color: inherit; font: inherit; cursor: pointer; min-width: 0;
+}
+.voice-card span { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.voice-card small { font-size: 12px; }
+.voice-card:hover { border-color: var(--accent); }
+.voice-card.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }

@@ -6,8 +6,9 @@ import Cropper from './Cropper'
 import { TEXTURES, FONTS, COVER_COLORS } from '../db'
 import { prepareCover } from '../lib/image'
 import Cover from './Cover'
+import { useSettings } from '../settings'
 
-// Create / edit a book: cover (photo or drawn), title, author, category, page texture, font and size.
+// Create / edit a book: cover (photo or drawn), title, author, category, page texture and font.
 // onSubmit receives the fields plus { coverBlob, coverChanged }.
 export default function BookForm({ initial = {}, submitLabel = 'Save', onSubmit, onCancel }) {
   const [form, setForm] = useState({
@@ -17,10 +18,10 @@ export default function BookForm({ initial = {}, submitLabel = 'Save', onSubmit,
     coverColor: initial.coverColor || COVER_COLORS[0],
     texture: initial.texture || 'cream',
     font: initial.font || 'serif',
-    fontSize: initial.fontSize || 19,
   })
   const [cover, setCover] = useState({ changed: false, blob: null, url: null, busy: false, error: null })
   const [searching, setSearching] = useState(false)
+  const { textSize } = useSettings() // preview at the size the reader uses
   const fileRef = useRef()
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target ? e.target.value : e }))
 
@@ -50,7 +51,7 @@ export default function BookForm({ initial = {}, submitLabel = 'Save', onSubmit,
       className="book-form"
       onSubmit={(e) => {
         e.preventDefault()
-        onSubmit({ ...form, fontSize: Number(form.fontSize), coverBlob: cover.blob, coverChanged: cover.changed })
+        onSubmit({ ...form, coverBlob: cover.blob, coverChanged: cover.changed })
       }}
     >
       <div className="cover-editor">
@@ -156,13 +157,10 @@ export default function BookForm({ initial = {}, submitLabel = 'Save', onSubmit,
               ))}
             </select>
           </label>
-          <label className="field grow">
-            <span>Text size: {form.fontSize}px</span>
-            <input type="range" min="14" max="30" value={form.fontSize} onChange={set('fontSize')} />
-          </label>
         </div>
+        {/* text size is one setting for all books: A− / A+ in the reader */}
 
-        <div className={`paper tex-${form.texture} preview-page font-${form.font}`} style={{ fontSize: form.fontSize }}>
+        <div className={`paper tex-${form.texture} preview-page font-${form.font}`} style={{ fontSize: textSize }}>
           <div className="page-text">Once upon a time there was a little reader who loved to listen to stories.</div>
         </div>
 

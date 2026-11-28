@@ -4,13 +4,13 @@ import SampleBooksButton from '../components/SampleBooksButton'
 import DeviceLibrary from '../components/DeviceLibrary'
 import OnlineCopy from '../components/OnlineCopy'
 import { useSettings, setSettings } from '../settings'
-import { useVoices, findVoice, synthSupported } from '../lib/speech'
+import { findVoice, synthSupported } from '../lib/speech'
+import VoicePicker from '../components/VoicePicker'
 import { MEANING_LANGS, meaningLangOf } from '../lib/meaning'
 import { useInstallPrompt } from '../lib/install'
 
 export default function Settings() {
   const settings = useSettings()
-  const voices = useVoices()
   const { available: canInstall, install } = useInstallPrompt()
 
   function testVoice() {
@@ -44,18 +44,11 @@ export default function Settings() {
       <section className="card stack">
         <h2>Reading voice</h2>
         {!synthSupported && <p className="error">This browser cannot read aloud. Try Chrome or Edge.</p>}
-        <label className="field">
+        <div className="field">
           <span>Voice</span>
-          <select value={settings.voiceURI} onChange={(e) => setSettings({ voiceURI: e.target.value })}>
-            <option value="">Default English voice</option>
-            {voices.map((v) => (
-              <option key={v.voiceURI} value={v.voiceURI}>
-                {v.name} ({v.lang}){v.localService ? '' : ' · online'}
-              </option>
-            ))}
-          </select>
-          <small className="muted">Voices come from your device. Voices marked “online” need internet.</small>
-        </label>
+          <VoicePicker />
+          <small className="muted">The 2 female and 2 male voices that sound most natural on this device. Tap one to hear it.</small>
+        </div>
         <label className="field">
           <span>Speed: {settings.rate}×</span>
           <input type="range" min="0.5" max="2" step="0.25" value={settings.rate} onChange={(e) => setSettings({ rate: Number(e.target.value) })} />

@@ -4,9 +4,10 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import {
   ArrowLeft, List, Search, Bookmark, BookmarkCheck, Type, Play, Pause, SkipBack, SkipForward, Moon, Highlighter, StickyNote, X, CheckCheck,
 } from 'lucide-react'
-import { db, listPages, listMarks, updateBook, changeFontSize, FONT_SIZE_MIN, FONT_SIZE_MAX, addMark, deleteMark, addStats } from '../db'
+import { db, listPages, listMarks, addMark, deleteMark, addStats } from '../db'
 import { Narrator, tokenize, useVoices, findVoice, synthSupported } from '../lib/speech'
-import { useSettings, getSettings, setSettings } from '../settings'
+import VoicePicker from '../components/VoicePicker'
+import { useSettings, getSettings, setSettings, changeTextSize, TEXT_SIZE_MIN, TEXT_SIZE_MAX } from '../settings'
 import { usePageImage } from '../lib/hooks'
 import { saveProgress, markFinished, restartBook, useAllProgress } from '../lib/progress'
 import { useReadingTimer } from '../lib/stats'
@@ -373,6 +374,14 @@ export default function Reader() {
         >
           {bookmark ? <BookmarkCheck size={21} fill="currentColor" /> : <Bookmark size={21} />}
         </button>
+        <div className="size-quick" role="group" aria-label="Text size">
+          <button className="icon-btn size-quick-btn" onClick={() => changeTextSize(-2)} disabled={settings.textSize <= TEXT_SIZE_MIN} title="Smaller text" aria-label="Smaller text">
+            A<sup>−</sup>
+          </button>
+          <button className="icon-btn size-quick-btn big" onClick={() => changeTextSize(2)} disabled={settings.textSize >= TEXT_SIZE_MAX} title="Bigger text" aria-label="Bigger text">
+            A<sup>+</sup>
+          </button>
+        </div>
         <button className="icon-btn" onClick={() => setShowOptions(true)} title="Reading options" aria-label="Reading options">
           <Type size={21} />
         </button>
@@ -380,7 +389,7 @@ export default function Reader() {
 
       <div className="reader-body">
         <div className="reader-scroll" ref={scrollRef} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
-          <article key={page.id} className={`paper tex-${book.texture} font-${book.font} reader-page flip-${flip}`} style={{ fontSize: book.fontSize }}>
+          <article key={page.id} className={`paper tex-${book.texture} font-${book.font} reader-page flip-${flip}`} style={{ fontSize: settings.textSize }}>
             {bookmark && <span className="ribbon" aria-hidden="true" />}
             {page.chapterTitle && <h2 className="chapter-title">{page.chapterTitle}</h2>}
             {showPhoto && <PagePhoto page={page} />}
@@ -547,39 +556,32 @@ export default function Reader() {
         <Modal title="Reading options" onClose={() => setShowOptions(false)}>
           <div className="stack">
             <div className="field">
-              <span>Text size: {book.fontSize}px</span>
+              <span>Text size: {settings.textSize}px (all books)</span>
               <div className="size-control">
-                <button type="button" className="btn size-btn" onClick={() => changeFontSize(id, -2)} disabled={book.fontSize <= FONT_SIZE_MIN} aria-label="Smaller text">
+                <button type="button" className="btn size-btn" onClick={() => changeTextSize(-2)} disabled={settings.textSize <= TEXT_SIZE_MIN} aria-label="Smaller text">
                   A−
                 </button>
                 <input
                   type="range"
-                  min={FONT_SIZE_MIN}
-                  max={FONT_SIZE_MAX}
+                  min={TEXT_SIZE_MIN}
+                  max={TEXT_SIZE_MAX}
                   step="1"
-                  value={book.fontSize}
-                  onChange={(e) => updateBook(id, { fontSize: Number(e.target.value) })}
+                  value={settings.textSize}
+                  onChange={(e) => setSettings({ textSize: Number(e.target.value) })}
                   aria-label="Text size"
                 />
-                <button type="button" className="btn size-btn big" onClick={() => changeFontSize(id, 2)} disabled={book.fontSize >= FONT_SIZE_MAX} aria-label="Bigger text">
+                <button type="button" className="btn size-btn big" onClick={() => changeTextSize(2)} disabled={settings.textSize >= TEXT_SIZE_MAX} aria-label="Bigger text">
                   A+
                 </button>
               </div>
-              <p className={`size-sample paper tex-${book.texture} font-${book.font}`} style={{ fontSize: book.fontSize }}>
+              <p className={`size-sample paper tex-${book.texture} font-${book.font}`} style={{ fontSize: settings.textSize }}>
                 The quick brown fox reads a book.
               </p>
             </div>
-            <label className="field">
+            <div className="field">
               <span>Voice</span>
-              <select value={settings.voiceURI} onChange={(e) => setSettings({ voiceURI: e.target.value })}>
-                <option value="">Default English voice</option>
-                {voices.map((v) => (
-                  <option key={v.voiceURI} value={v.voiceURI}>
-                    {v.name} ({v.lang}){v.localService ? '' : ' · online'}
-                  </option>
-                ))}
-              </select>
-            </label>
+              <VoicePicker sample={!playing} />
+            </div>
             <label className="field">
               <span>Translate tapped words into</span>
               <select value={meaningLangOf(settings)} onChange={(e) => setSettings({ meaningLang: e.target.value })}>

@@ -319,13 +319,30 @@ export async function editedPhoto(file, { rotation = 0, quad = null } = {}, maxS
   return warpQuad(src, quad, maxSide)
 }
 
-// Page photo → { blob: photo saved with the page, ocrCanvas: cleaned-up copy for the text reader }
+// Plain grayscale copy (no lighting fix), as a second try for the text reader
+function grayscale(src) {
+  const c = document.createElement('canvas')
+  c.width = src.width
+  c.height = src.height
+  const x = c.getContext('2d', { willReadFrequently: true })
+  x.drawImage(src, 0, 0)
+  const img = x.getImageData(0, 0, c.width, c.height)
+  const d = img.data
+  for (let i = 0; i < d.length; i += 4) d[i] = d[i + 1] = d[i + 2] = d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114
+  x.putImageData(img, 0, 0)
+  return c
+}
+
+// Page photo → { blob: photo saved with the page,
+//                ocrCanvas: cleaned-up copy for the text reader,
+//                ocrVersions: [cleaned-up, plain grayscale] for a second try }
 export async function prepareImage(file, { rotation = 0, quad = null } = {}) {
   const page = await editedPhoto(file, { rotation, quad })
   const blob = await toBlob(scaleCanvas(page, STORE_SIDE), 'image/jpeg', 0.85)
   // enough pixels for small print: upscale small crops, shrink huge photos
-  const ocrCanvas = flattenLighting(scaleCanvas(page, OCR_SIDE, { allowUpscale: true }))
-  return { blob, ocrCanvas }
+  const sized = scaleCanvas(page, OCR_SIDE, { allowUpscale: true })
+  const ocrCanvas = flattenLighting(sized)
+  return { blob, ocrCanvas, ocrVersions: [ocrCanvas, grayscale(sized)] }
 }
 
 // Cover photo: optional crop, kept small (max 900px) so covers load fast and sync quickly.

@@ -8,6 +8,7 @@ const DEFAULTS = {
   meaningLang: 'off', // translation for tapped words: 'off' | 'gu' | 'hi'
   autoNextPage: true,
   dailyGoal: 15, // minutes
+  textSize: 19, // reading text size in px, the same for every book
   themeMode: 'light', // 'light' (Paper, the default) | 'dark' (Paper Night) | 'auto' (follow the device)
   themeVersion: 2,
 }
@@ -42,6 +43,17 @@ export function setSettings(patch) {
     /* storage unavailable; keep in memory */
   }
   listeners.forEach((fn) => fn())
+}
+
+export const TEXT_SIZE_MIN = 14
+export const TEXT_SIZE_MAX = 36
+
+// Grow/shrink the reading text for every book. Uses the stored value each time,
+// so quick repeated taps all count.
+export function changeTextSize(delta) {
+  const size = Math.max(TEXT_SIZE_MIN, Math.min(TEXT_SIZE_MAX, (current.textSize || 19) + delta))
+  setSettings({ textSize: size })
+  return size
 }
 
 export function useSettings() {

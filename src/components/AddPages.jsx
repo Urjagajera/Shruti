@@ -64,14 +64,25 @@ export default function AddPages({ bookId, onDone }) {
     setBusy(true)
     let done = 0
     let failed = 0
+    let warned = 0
     for (const it of itemsRef.current) {
       if (it.status === 'done') continue
       try {
         patch(it.id, { status: 'working', label: 'Preparing photo…', progress: 0 })
-        const { blob, ocrCanvas } = await prepareImage(it.file, it.edit)
-        const text = await recognize(ocrCanvas, ({ label, progress }) => patch(it.id, { label, progress }))
+        const { blob, ocrVersions } = await prepareImage(it.file, it.edit)
+        const { text, confidence } = await recognize(ocrVersions, ({ label, progress }) => patch(it.id, { label, progress }))
         await addPage(bookId, { text, imageBlob: blob })
-        patch(it.id, { status: 'done', label: text ? 'Added' : 'Added (no text found, you can type it)' })
+        // say how sure the reader was, so doubtful pages get checked
+        const label = !text
+          ? 'Added (no text found, you can type it)'
+          : confidence >= 80
+            ? 'Added'
+            : confidence >= 60
+              ? 'Added: please check a few words (tap ✎ on the page)'
+              : 'Added, but the text may be wrong. Is the page in English, sharp and well lit? Check it with ✎.'
+        const doubtful = Boolean(text) && confidence < 80
+        if (doubtful) warned++
+        patch(it.id, { status: 'done', warn: doubtful, label })
         done++
       } catch (err) {
         console.error(err)
@@ -83,7 +94,9 @@ export default function AddPages({ bookId, onDone }) {
       }
     }
     setBusy(false)
-    // Clear finished items, keep failed ones so they can be retried
+    // Pages that need checking stay listed with their message; otherwise clear the
+    // finished ones (failed ones stay so they can be retried) and close when all went well.
+    if (warned) return
     setItems((list) => {
       list.filter((x) => x.status === 'done').forEach((x) => x.thumb && URL.revokeObjectURL(x.thumb))
       return list.filter((x) => x.status !== 'done')
@@ -115,7 +128,7 @@ export default function AddPages({ bookId, onDone }) {
         <>
           <ul className="upload-list">
             {items.map((it, n) => (
-              <li key={it.id} className={`upload-item ${it.status}`}>
+              <li key={it.id} className={`upload-item ${it.status}${it.warn ? " warn" : ""}`}>
                 <div className="thumb-wrap">{it.thumb ? <img src={it.thumb} alt={`Photo ${n + 1}`} /> : <span className="muted small">…</span>}</div>
                 <div className="upload-info">
                   <strong>Photo {n + 1}</strong>

@@ -71,12 +71,22 @@ function confidentText(data) {
 // How promising a read is: confidence weighted by how much real text it found
 const score = (data) => (data.confidence || 0) * Math.min(1, ((data.text || '').match(/[A-Za-z]{3,}/g) || []).length / 15)
 
+// `canvas` may be one image or a list of versions of the same page (e.g. with and
+// without the lighting fix). Returns { text, confidence } (confidence 0–100).
 export function recognize(canvas, onProgress) {
+  const versions = Array.isArray(canvas) ? canvas.filter(Boolean) : [canvas]
   const job = queue.then(async () => {
     reporter = onProgress
     try {
       const worker = await getWorker()
-      let best = { data: await read(worker, canvas), turn: 0 }
+      let best = { data: await read(worker, versions[0]), turn: 0, version: 0 }
+      // Not confident? Try the other versions of the photo and keep the best read
+      for (let v = 1; v < versions.length && best.data.confidence < GOOD_ENOUGH; v++) {
+        reporter?.({ label: 'Trying the photo another way…', progress: 0 })
+        const data = await read(worker, versions[v])
+        if (score(data) > score(best.data)) best = { data, turn: 0, version: v }
+      }
+      canvas = versions[best.version]
       if (best.data.confidence < GOOD_ENOUGH) {
         // Maybe the page is sideways or upside down: compare quick reads of a smaller copy
         reporter?.({ label: 'Checking which way up the page is…', progress: 0 })
@@ -90,7 +100,7 @@ export function recognize(canvas, onProgress) {
           best = { data: await read(worker, rotateCanvas(canvas, winner.turn)), turn: winner.turn }
         }
       }
-      return cleanText(confidentText(best.data))
+      return { text: cleanText(confidentText(best.data)), confidence: Math.round(best.data.confidence || 0) }
     } finally {
       reporter = null
     }
