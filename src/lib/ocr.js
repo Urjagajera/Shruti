@@ -123,3 +123,49 @@ export function cleanText(raw) {
     .filter(Boolean)
     .join('\n\n')
 }
+
+// ---------- exact reader (online, Gemini via /api/ocr) ----------
+
+let exactAvailable = null // null = not checked yet
+
+// Is the exact reader set up on this site, and are we online?
+export async function exactReaderReady() {
+  if (!navigator.onLine) return false
+  if (exactAvailable === null) {
+    try {
+      const r = await fetch('/api/health', { cache: 'no-store' })
+      exactAvailable = r.ok && Boolean((await r.json()).ocr)
+    } catch {
+      return false // try again next time
+    }
+  }
+  return exactAvailable
+}
+
+const toBase64 = (blob) =>
+  new Promise((resolve, reject) => {
+    const fr = new FileReader()
+    fr.onload = () => resolve(String(fr.result).split(',')[1])
+    fr.onerror = () => reject(fr.error)
+    fr.readAsDataURL(blob)
+  })
+
+// Read a page photo (JPEG blob) exactly. Returns { text } or throws.
+export async function recognizeExact(jpeg) {
+  const res = await fetch('/api/ocr', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ image: await toBase64(jpeg) }),
+    cache: 'no-store',
+  })
+  if (!res.ok) {
+    let info = {}
+    try { info = await res.json() } catch { /* not JSON */ }
+    if (info.error === 'not-configured') exactAvailable = false
+    const err = new Error(info.error || 'http-' + res.status)
+    err.code = info.error
+    throw err
+  }
+  const { text } = await res.json()
+  return { text: cleanText(text || '') }
+}

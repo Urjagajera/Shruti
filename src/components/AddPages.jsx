@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Camera, Images, Crop, X } from 'lucide-react'
 import { addPage, uid } from '../db'
 import { prepareImage, previewUrl, isFullQuad } from '../lib/image'
-import { recognize } from '../lib/ocr'
+import { recognize, recognizeExact, exactReaderReady } from '../lib/ocr'
 import Cropper from './Cropper'
 
 // Take or pick photos → crop each to the page (opens straight away) → read the text into pages.
@@ -10,10 +10,15 @@ export default function AddPages({ bookId, onDone }) {
   const [items, setItems] = useState([])
   const [busy, setBusy] = useState(false)
   const [cropQueue, setCropQueue] = useState([]) // ids still to crop, in order
+  const [exact, setExact] = useState(null) // is the exact (online) reader available?
   const galleryRef = useRef()
   const cameraRef = useRef()
   const itemsRef = useRef(items)
   itemsRef.current = items
+
+  useEffect(() => {
+    exactReaderReady().then(setExact)
+  }, [])
 
   useEffect(() => () => itemsRef.current.forEach((it) => it.thumb && URL.revokeObjectURL(it.thumb)), [])
 
@@ -69,13 +74,26 @@ export default function AddPages({ bookId, onDone }) {
       if (it.status === 'done') continue
       try {
         patch(it.id, { status: 'working', label: 'Preparing photo…', progress: 0 })
-        const { blob, ocrVersions } = await prepareImage(it.file, it.edit)
-        const { text, confidence } = await recognize(ocrVersions, ({ label, progress }) => patch(it.id, { label, progress }))
+        const { blob, ocrVersions, exactJpeg } = await prepareImage(it.file, it.edit)
+        // Best: the exact reader online. Otherwise (offline, not set up, busy) the in-browser reader.
+        let result = null
+        if (await exactReaderReady()) {
+          patch(it.id, { label: 'Reading the page exactly…', progress: 0.5 })
+          try {
+            result = { ...(await recognizeExact(exactJpeg)), confidence: 100, exact: true }
+          } catch (err) {
+            console.warn('Exact reader failed, using the in-browser reader', err)
+          }
+        }
+        result ||= await recognize(ocrVersions, ({ label, progress }) => patch(it.id, { label, progress }))
+        const { text, confidence } = result
         await addPage(bookId, { text, imageBlob: blob })
         // say how sure the reader was, so doubtful pages get checked
         const label = !text
           ? 'Added (no text found, you can type it)'
-          : confidence >= 80
+          : result.exact
+            ? 'Added'
+            : confidence >= 80
             ? 'Added'
             : confidence >= 60
               ? 'Added: please check a few words (tap ✎ on the page)'
@@ -123,6 +141,13 @@ export default function AddPages({ bookId, onDone }) {
         <input ref={galleryRef} type="file" accept="image/*" multiple hidden onChange={(e) => (addFiles(e.target.files), (e.target.value = ''))} />
       </div>
       <p className="muted small">Tips: good light, page as flat as you can, phone held straight above it. You will crop each photo to the page next.</p>
+      {exact === false && (
+        <p className="muted small">
+          {navigator.onLine
+            ? 'Using the basic text reader, so please check the text. The exact reader is not set up on this site yet (GEMINI_API_KEY).'
+            : 'Offline: using the basic text reader, so please check the text.'}
+        </p>
+      )}
 
       {items.length > 0 && (
         <>

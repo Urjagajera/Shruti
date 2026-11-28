@@ -15,6 +15,7 @@ Shruti is an installable web app (PWA): open it in a browser, add it to your Hom
 - [Using Shruti on an iPad or phone](#using-shruti-on-an-ipad-or-phone)
 - [Where your data lives](#where-your-data-lives)
 - [Online copy (Neon PostgreSQL)](#online-copy-neon-postgresql)
+- [Exact text from photos (Gemini)](#exact-text-from-photos-gemini)
 - [Deploying to Vercel](#deploying-to-vercel)
 - [Environment variables](#environment-variables)
 - [Tech stack](#tech-stack)
@@ -28,7 +29,7 @@ Shruti is an installable web app (PWA): open it in a browser, add it to your Hom
 ## Features
 
 ### Make books
-- **Books from photos**: take photos or pick several from the gallery; rotate them if needed. The text is recognised in the browser (no upload) and becomes pages.
+- **Books from photos**: take photos or pick several from the gallery, then crop each to the page. The text is read exactly by Google Gemini when it is set up ([see below](#exact-text-from-photos-gemini)); offline or without it, a reader built into the browser (Tesseract) is used.
 - **Fix and arrange**: edit any page's text next to its photo, type pages by hand, reorder or delete pages.
 - **Chapters**: mark the page where a chapter starts; jump between chapters from Contents.
 - **Covers**: upload your own cover photo, **find a real cover online** (Open Library), or use a drawn cover in a colour of your choice.
@@ -138,6 +139,22 @@ iPad / PC (browser, IndexedDB) ──►  /api/*  (Vercel functions)  ──► 
 
 ---
 
+## Exact text from photos (Gemini)
+
+The reader built into the browser (Tesseract) is fine for clean, flat scans but makes mistakes on real photos: curved pages, small print, shadows. For exact text, Shruti can send each cropped page photo to **Google Gemini**, which reads it word for word.
+
+1. Open [Google AI Studio → API keys](https://aistudio.google.com/apikey) and create a key. It is free and needs no card.
+2. On Vercel, add it as `GEMINI_API_KEY` under **Settings → Environment Variables**, then redeploy. For local development, put it in `.env`.
+
+That's all: **Add pages** now says "Reading the page exactly…". Shruti uses the newest Flash model your key can use (set `GEMINI_MODEL` to choose one).
+
+- Offline, without a key, or if Google is busy, Shruti uses the in-browser reader instead and asks you to check the text.
+- The free tier has daily limits that are far more than a book's worth of pages; if you go past them, the in-browser reader takes over until the next day.
+- **Privacy:** page photos are sent to Google to be read. On the free tier Google may use what is sent to improve its products, so don't photograph pages with private information.
+- The key stays on the server (`api/ocr.js`); the browser never sees it.
+
+---
+
 ## Deploying to Vercel
 
 The project is ready for Vercel (`vercel.json` sends every route to the app).
@@ -145,7 +162,7 @@ The project is ready for Vercel (`vercel.json` sends every route to the app).
 1. Push this repository to GitHub.
 2. On [vercel.com](https://vercel.com): **Add New → Project**, import the GitHub repository.
 3. Vercel detects **Vite** automatically: build command `npm run build`, output folder `dist`. The files in `api/` become serverless functions automatically.
-4. Under **Environment Variables**, add `DATABASE_URL` (for the online copy), then **Deploy**.
+4. Under **Environment Variables**, add `DATABASE_URL` (for the online copy) and `GEMINI_API_KEY` (for exact text from photos), then **Deploy**.
 
 Every push to the main branch redeploys automatically. Vercel serves the site over HTTPS, which installing as an app needs.
 
@@ -160,8 +177,10 @@ Copy `.env.example` to `.env` for local development; on Vercel, add them under *
 | Variable | Used by | Needed for |
 |---|---|---|
 | `DATABASE_URL` | Server only (`api/`): Neon PostgreSQL connection string | Online copy |
+| `GEMINI_API_KEY` | Server only (`api/ocr.js`): free Google AI Studio key | Exact text from photos |
+| `GEMINI_MODEL` | Server only, optional | A specific Gemini model (default: newest Flash) |
 
-> Variables starting with `VITE_` are built into the website and visible to anyone. **Never put the database URL in a `VITE_` variable.** They are read only by the functions in `api/`, never by the browser.
+> Variables starting with `VITE_` are built into the website and visible to anyone. **Never put the database URL or the Gemini key in a `VITE_` variable.** They are read only by the functions in `api/`, never by the browser.
 
 
 ---

@@ -335,14 +335,16 @@ function grayscale(src) {
 
 // Page photo → { blob: photo saved with the page,
 //                ocrCanvas: cleaned-up copy for the text reader,
-//                ocrVersions: [cleaned-up, plain grayscale] for a second try }
+//                ocrVersions: [cleaned-up, plain grayscale] for a second try,
+//                exactJpeg: the page in colour for the online exact reader }
 export async function prepareImage(file, { rotation = 0, quad = null } = {}) {
   const page = await editedPhoto(file, { rotation, quad })
   const blob = await toBlob(scaleCanvas(page, STORE_SIDE), 'image/jpeg', 0.85)
   // enough pixels for small print: upscale small crops, shrink huge photos
   const sized = scaleCanvas(page, OCR_SIDE, { allowUpscale: true })
   const ocrCanvas = flattenLighting(sized)
-  return { blob, ocrCanvas, ocrVersions: [ocrCanvas, grayscale(sized)] }
+  const exactJpeg = await toBlob(scaleCanvas(page, 2000), 'image/jpeg', 0.88)
+  return { blob, ocrCanvas, ocrVersions: [ocrCanvas, grayscale(sized)], exactJpeg }
 }
 
 // Cover photo: optional crop, kept small (max 900px) so covers load fast and sync quickly.
