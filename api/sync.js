@@ -1,4 +1,4 @@
-// POST /api/sync  (needs the passcode)
+// POST /api/sync
 //
 // Request:  { changes?: [{ tbl, id, data, updated_at, deleted }], pull?: boolean, since?: number,
 //             progress?: { [bookId]: { page, at, finished } }, stats?: [{ day, seconds, pages, words }] }
@@ -6,7 +6,7 @@
 //
 // Each row keeps the newest version (by updated_at). Pulling returns every row changed
 // after `since` (a server-side counter, so device clocks don't matter).
-import { SYNCED_TABLES, protectedHandler, readJson, send } from './_lib.js'
+import { SYNCED_TABLES, apiHandler, readJson, send } from './_lib.js'
 
 const PAGE = 500
 const MAX_CHANGES = 1000
@@ -48,7 +48,7 @@ async function mergeKv(sql, key, incoming, merge) {
   return merged
 }
 
-export default protectedHandler(async (req, res, sql) => {
+export default apiHandler(async (req, res, sql) => {
   if (req.method !== 'POST') return send(res, 405, { error: 'use POST' })
   let body
   try {

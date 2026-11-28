@@ -1,14 +1,14 @@
-// Page photos and covers  (needs the passcode)
+// Page photos and covers
 //   POST /api/blob  { id, mime, data (base64), updatedAt }   → { ok }
 //   GET  /api/blob?id=pages/<pageId>/imageBlob               → the image bytes
 // id format: <table>/<row id>/<field>
-import { protectedHandler, queryOf, readJson, send } from './_lib.js'
+import { apiHandler, queryOf, readJson, send } from './_lib.js'
 
 const ID = /^(books|pages)\/[\w-]{1,80}\/(coverBlob|imageBlob)$/
 const MIME = /^image\/(jpeg|png|webp)$/
 const MAX_BYTES = 3 * 1024 * 1024 // well under Vercel's 4.5 MB request limit once base64-encoded
 
-export default protectedHandler(async (req, res, sql) => {
+export default apiHandler(async (req, res, sql) => {
   if (req.method === 'GET') {
     const id = queryOf(req).get('id') || ''
     if (!ID.test(id)) return send(res, 400, { error: 'bad-id' })

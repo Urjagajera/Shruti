@@ -106,13 +106,15 @@ There is **no login and no account**: the app opens straight into your library. 
 
 ## Online copy (Neon PostgreSQL)
 
-Keeps your library in your own PostgreSQL database as well, so it is backed up automatically and every device (e.g. PC and iPad) shares the same books, photos, notes, words and reading progress. There is still no login screen: a **passcode** protects it.
+Keeps your library in your own PostgreSQL database as well, so it is backed up automatically and every device (e.g. PC and iPad) shares the same books, photos, notes, words and reading progress. There is no login and no passcode: it switches on by itself on every device when the site has a database.
+
+> **Important:** with no login or passcode, **anyone who can open your site can read and change the library**. Keep the Vercel address private and share it only with people you trust.
 
 **How it works**
 
 ```
 iPad / PC (browser, IndexedDB) ──►  /api/*  (Vercel functions)  ──►  Neon PostgreSQL
-           passcode in the x-shruti-passcode header      DATABASE_URL stays on the server
+                                                         DATABASE_URL stays on the server
 ```
 
 - Each device keeps working offline; changes are sent when online: a few seconds after each change, when the app comes back to the screen, when the connection returns, and every 2 minutes.
@@ -123,12 +125,12 @@ iPad / PC (browser, IndexedDB) ──►  /api/*  (Vercel functions)  ──► 
 **Set it up**
 
 1. Create a free project at [neon.tech](https://neon.tech) (or add Neon from Vercel's Storage tab) and copy its connection string.
-2. Put `DATABASE_URL` and a long `SHRUTI_PASSCODE` in `.env` (local) and in Vercel's environment variables (deployed).
-3. In Shruti: **Settings → Online copy**, enter the passcode, then **Connect**. The first sync uploads this device's books and downloads what is already online. Do the same on each device.
+2. Put `DATABASE_URL` in `.env` (local) and in Vercel's environment variables (deployed).
+3. Open Shruti: the online copy turns on by itself. The first sync uploads this device's books and downloads what is already online. It can be turned off per device in **Settings → Online copy**.
 
 | Endpoint | Purpose |
 |---|---|
-| `GET /api/health` | Is the online copy set up, and is the passcode right? Returns no library data |
+| `GET /api/health` | Is the online copy set up on this site? Returns no library data |
 | `POST /api/sync` | Send changes; receive changes since the device's last sync; merge progress and stats |
 | `GET` / `POST /api/blob` | Download / upload a page photo or cover |
 
@@ -143,7 +145,7 @@ The project is ready for Vercel (`vercel.json` sends every route to the app).
 1. Push this repository to GitHub.
 2. On [vercel.com](https://vercel.com): **Add New → Project**, import the GitHub repository.
 3. Vercel detects **Vite** automatically: build command `npm run build`, output folder `dist`. The files in `api/` become serverless functions automatically.
-4. Under **Environment Variables**, add `DATABASE_URL` and `SHRUTI_PASSCODE` (for the online copy), then **Deploy**.
+4. Under **Environment Variables**, add `DATABASE_URL` (for the online copy), then **Deploy**.
 
 Every push to the main branch redeploys automatically. Vercel serves the site over HTTPS, which installing as an app needs.
 
@@ -158,9 +160,8 @@ Copy `.env.example` to `.env` for local development; on Vercel, add them under *
 | Variable | Used by | Needed for |
 |---|---|---|
 | `DATABASE_URL` | Server only (`api/`): Neon PostgreSQL connection string | Online copy |
-| `SHRUTI_PASSCODE` | Server only (`api/`): passcode every request must send | Online copy |
 
-> Variables starting with `VITE_` are built into the website and visible to anyone. **Never put the database URL or the passcode in a `VITE_` variable.** They are read only by the functions in `api/`, never by the browser.
+> Variables starting with `VITE_` are built into the website and visible to anyone. **Never put the database URL in a `VITE_` variable.** They are read only by the functions in `api/`, never by the browser.
 
 
 ---
@@ -218,7 +219,7 @@ All colours, fonts and shapes are CSS variables at the top of `src/styles.css`: 
 ## Roadmap
 
 - Crop photos before reading the text.
-- Different passcodes for different readers (several libraries in one database).
+- Optional protection for the online copy if the site is ever shared more widely.
 
 ---
 

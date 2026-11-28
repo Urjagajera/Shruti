@@ -1,27 +1,25 @@
 import { useEffect, useState } from 'react'
-import { Cloud, CloudOff, RefreshCw, KeyRound, Unplug, Lock } from 'lucide-react'
+import { Cloud, CloudOff, RefreshCw, Power, PowerOff } from 'lucide-react'
 import { checkServer, connect, disconnect, syncNow, isConnected, useOnlineStatus } from '../cloud/online'
 
-// Settings section for the online copy (Vercel API + Neon), unlocked with a passcode.
+// Settings section for the online copy (Vercel API + Neon). No passcode: it is on
+// automatically when the site has a database, and can be turned off per device.
 export default function OnlineCopy() {
   const status = useOnlineStatus()
   const [server, setServer] = useState(null) // { configured } | { unreachable }
-  const [passcode, setPasscode] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
-  const connected = isConnected() && status.state !== 'off'
+  const on = isConnected() && status.state !== 'off'
 
   useEffect(() => {
-    checkServer('').then(setServer)
+    checkServer().then(setServer)
   }, [])
 
-  async function onConnect(e) {
-    e.preventDefault()
+  async function turnOn() {
     setBusy(true)
     setError(null)
     try {
-      await connect(passcode.trim())
-      setPasscode('')
+      await connect()
     } catch (err) {
       setError(err.message)
     } finally {
@@ -30,28 +28,27 @@ export default function OnlineCopy() {
   }
 
   const stateText = {
-    idle: status.lastSynced ? `Up to date · last synced ${new Date(status.lastSynced).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : 'Connected',
+    idle: status.lastSynced ? `Up to date · last synced ${new Date(status.lastSynced).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : 'On',
     syncing: 'Syncing…',
     offline: 'Offline. Changes are kept on this device and sync when you are back online.',
-    error: `Sync problem: ${status.error}`,
-    locked: status.error,
+    error: `Sync problem: ${status.error}. It will try again by itself.`,
   }[status.state]
 
   return (
     <section className="card stack">
       <h2>Online copy</h2>
       <p className="muted small">
-        Keep your library in your own online database too. It is backed up automatically, and every device that enters the
-        passcode (for example your PC and your iPad) shares the same books, photos, notes, words and progress.
+        Your library is also kept in your own online database, so it is backed up automatically and every device that opens this
+        site (for example your PC and your iPad) shares the same books, photos, notes, words and progress.
       </p>
 
       {server === null ? (
         <p className="muted small">Checking…</p>
       ) : server.unreachable || !server.configured ? (
         <p className="device-pill warn">
-          <CloudOff size={16} /> Not set up on this site yet
+          <CloudOff size={16} /> Not set up on this site, so books stay on this device only
         </p>
-      ) : connected && status.state !== 'locked' ? (
+      ) : on ? (
         <>
           <p className={'device-pill ' + (status.state === 'error' ? 'warn' : 'ok')}>
             {status.state === 'syncing' ? <RefreshCw size={16} className="spin" /> : status.state === 'offline' || status.state === 'error' ? <CloudOff size={16} /> : <Cloud size={16} />}
@@ -63,38 +60,24 @@ export default function OnlineCopy() {
             </button>
             <button
               className="btn ghost danger"
-              onClick={() => confirm('Stop syncing this device? Your books stay on this device and in the online copy.') && disconnect()}
+              onClick={() => confirm('Turn off the online copy on this device? Your books stay on this device and in the online copy.') && disconnect()}
             >
-              <Unplug size={16} /> Disconnect this device
+              <PowerOff size={16} /> Turn off on this device
             </button>
           </div>
         </>
       ) : (
-        <form className="stack tight" onSubmit={onConnect}>
-          {status.state === 'locked' && (
-            <p className="device-pill warn">
-              <Lock size={16} /> {status.error}
-            </p>
-          )}
-          <label className="field">
-            <span>Passcode</span>
-            <div className="row">
-              <input
-                type="password"
-                value={passcode}
-                onChange={(e) => setPasscode(e.target.value)}
-                placeholder="The SHRUTI_PASSCODE you set on the server"
-                autoComplete="current-password"
-                required
-              />
-              <button className="btn primary" disabled={busy || !passcode.trim()}>
-                <KeyRound size={16} /> {busy ? 'Connecting…' : 'Connect'}
-              </button>
-            </div>
-          </label>
-          <small className="muted">The first sync uploads this device's books and downloads what is already online.</small>
+        <>
+          <p className="device-pill warn">
+            <CloudOff size={16} /> Off on this device
+          </p>
+          <div>
+            <button className="btn primary" onClick={turnOn} disabled={busy}>
+              <Power size={16} /> {busy ? 'Turning on…' : 'Turn on'}
+            </button>
+          </div>
           {error && <p className="error small">{error}</p>}
-        </form>
+        </>
       )}
     </section>
   )

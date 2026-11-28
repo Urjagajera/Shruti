@@ -10,7 +10,7 @@ import './styles.css'
 captureInstallPrompt()
 // Ask the browser never to clear Shruti's saved books on its own
 protectStorage()
-// Keep the online copy (Neon) in sync on devices that entered the passcode
+// Keep the online copy (Neon) in sync; switches on by itself when the site has a database
 startOnlineSync()
 
 ReactDOM.createRoot(document.getElementById('root')).render(

@@ -3,10 +3,11 @@
 //
 // Environment (server only, never VITE_…):
 //   DATABASE_URL     Neon PostgreSQL connection string
-//   SHRUTI_PASSCODE  passcode every request must send in the `x-shruti-passcode` header
+//
+// There is no passcode or login: anyone who can open the site can read and change
+// the library. Keep the site's address private.
 
 import { neon } from '@neondatabase/serverless'
-import { createHash, timingSafeEqual } from 'node:crypto'
 
 export const SYNCED_TABLES = ['books', 'pages', 'marks', 'vocab']
 
@@ -17,17 +18,7 @@ export function getSql() {
   return sqlClient
 }
 
-export const isConfigured = () => Boolean(process.env.DATABASE_URL && process.env.SHRUTI_PASSCODE)
-
-// Constant-time comparison so the passcode can't be guessed from response timing
-export function passcodeOk(req) {
-  const want = process.env.SHRUTI_PASSCODE || ''
-  if (!want) return false
-  const given = String(req.headers['x-shruti-passcode'] || '')
-  const a = createHash('sha256').update(given).digest()
-  const b = createHash('sha256').update(want).digest()
-  return timingSafeEqual(a, b)
-}
+export const isConfigured = () => Boolean(process.env.DATABASE_URL)
 
 export function send(res, status, body) {
   res.statusCode = status
@@ -84,12 +75,11 @@ export function ensureSchema(sql) {
   return schemaReady
 }
 
-// Wrap an endpoint: configured? right passcode? tables ready? errors → JSON.
-export function protectedHandler(fn) {
+// Wrap an endpoint: configured? tables ready? errors → JSON.
+export function apiHandler(fn) {
   return async (req, res) => {
     try {
       if (!isConfigured()) return send(res, 503, { error: 'not-configured' })
-      if (!passcodeOk(req)) return send(res, 401, { error: 'wrong-passcode' })
       const sql = getSql()
       await ensureSchema(sql)
       return await fn(req, res, sql)

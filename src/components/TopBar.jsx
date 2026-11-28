@@ -19,10 +19,10 @@ export default function TopBar() {
   const { themeMode } = useSettings()
   const dark = isDarkMode(themeMode, useSystemDark())
 
-  // Online copy (passcode) if this device is connected; otherwise this device only
+  // Online copy if it is on for this device; otherwise this device only
   const syncing = online.state !== 'off'
-  const SyncIcon = !syncing || ['offline', 'error', 'locked'].includes(online.state) ? CloudOff : online.state === 'syncing' ? RefreshCw : Cloud
-  const status = !syncing ? 'On this device' : { syncing: 'Syncing…', offline: 'Offline', error: 'Sync issue', locked: 'Passcode needed' }[online.state] || 'Synced'
+  const SyncIcon = !syncing || ['offline', 'error'].includes(online.state) ? CloudOff : online.state === 'syncing' ? RefreshCw : Cloud
+  const status = !syncing ? 'On this device' : { syncing: 'Syncing…', offline: 'Offline', error: 'Sync issue' }[online.state] || 'Synced'
 
   return (
     <header className="topbar">

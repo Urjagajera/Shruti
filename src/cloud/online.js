@@ -3,11 +3,12 @@ import { db, onLocalChange, markAllDirty } from '../db'
 import { getAllProgress, replaceAllProgress } from '../lib/progress'
 
 // "Online copy": keeps this device's library in sync with Shruti's own API
-// (Vercel functions + Neon PostgreSQL), protected by a passcode. No login screen.
+// (Vercel functions + Neon PostgreSQL). No login and no passcode: it switches on by
+// itself on every device when the site has a database, and can be turned off per device.
 //
-// Each device stores the passcode (and a sync cursor) in localStorage. Rows that
-// changed locally have dirty=1; they are sent up, then everything other devices
-// changed comes down. Page photos and covers travel separately via /api/blob.
+// Each device keeps its sync position in localStorage. Rows that changed locally
+// have dirty=1; they are sent up, then everything other devices changed comes down.
+// Page photos and covers travel separately via /api/blob.
 
 const KEY = 'shruti-online'
 const TABLES = ['books', 'pages', 'marks', 'vocab']
@@ -30,7 +31,9 @@ function saveConfig(cfg) {
   if (cfg) localStorage.setItem(KEY, JSON.stringify(cfg))
   else localStorage.removeItem(KEY)
 }
-export const isConnected = () => Boolean(loadConfig()?.passcode)
+export const isConnected = () => Boolean(loadConfig()?.enabled)
+// the reader turned the online copy off on this device
+export const isTurnedOff = () => Boolean(loadConfig()?.off)
 
 // ---------- status for the UI ----------
 
@@ -60,10 +63,10 @@ class ApiError extends Error {
   }
 }
 
-async function api(path, { method = 'GET', body, passcode, raw = false } = {}) {
+async function api(path, { method = 'GET', body, raw = false } = {}) {
   const res = await fetch(`/api/${path}`, {
     method,
-    headers: { 'x-shruti-passcode': passcode ?? loadConfig()?.passcode ?? '', ...(body ? { 'Content-Type': 'application/json' } : {}) },
+    headers: body ? { 'Content-Type': 'application/json' } : {},
     body: body ? JSON.stringify(body) : undefined,
     cache: 'no-store',
   })
@@ -79,12 +82,12 @@ async function api(path, { method = 'GET', body, passcode, raw = false } = {}) {
   return raw ? res.blob() : res.json()
 }
 
-// Is the online copy set up on this site, and is this passcode right?
-export async function checkServer(passcode) {
+// Is the online copy set up on this site?
+export async function checkServer() {
   try {
-    return await api('health', { passcode })
+    return await api('health')
   } catch {
-    return { ok: false, configured: false, passcodeOk: false, unreachable: true }
+    return { ok: false, configured: false, unreachable: true }
   }
 }
 
@@ -98,21 +101,22 @@ const blobToBase64 = (blob) =>
 
 // ---------- connect / disconnect ----------
 
-export async function connect(passcode) {
-  const health = await checkServer(passcode)
+// Turn the online copy on for this device (also happens automatically, see startOnlineSync)
+export async function connect() {
+  const health = await checkServer()
   if (health.unreachable) throw new Error('Could not reach the online copy. Check your internet connection.')
-  if (!health.configured) throw new Error('The online copy is not set up on this site yet (DATABASE_URL and SHRUTI_PASSCODE are missing on the server).')
-  if (!health.passcodeOk) throw new Error('That passcode is not right.')
-  saveConfig({ passcode, cursor: 0, lastSynced: null })
+  if (!health.configured) throw new Error('The online copy is not set up on this site yet (DATABASE_URL is missing on the server).')
+  saveConfig({ enabled: true, cursor: 0, lastSynced: null })
   // Send everything on this device up on the first sync, then bring the rest down
   await markAllDirty()
-  startOnlineSync()
+  startSyncLoop()
   await syncNow()
 }
 
+// Turn it off on this device only; the books stay here and in the online copy
 export function disconnect() {
   stopOnlineSync()
-  saveConfig(null)
+  saveConfig({ off: true })
   setStatus({ state: 'off', lastSynced: null, error: null })
 }
 
@@ -138,25 +142,19 @@ export function syncNow() {
 }
 
 async function runSync() {
-  const cfg = loadConfig()
-  if (!cfg?.passcode) return
+  if (!isConnected()) return
   if (!navigator.onLine) return setStatus({ state: 'offline' })
   setStatus({ state: 'syncing', error: null })
   try {
     await push()
     await pull()
+    if (!isConnected()) return // turned off while this sync was running
     const lastSynced = Date.now()
     saveConfig({ ...loadConfig(), lastSynced })
     setStatus({ state: 'idle', lastSynced })
   } catch (err) {
     console.error('Online copy sync failed', err)
-    if (err.status === 401) {
-      // passcode changed on the server: stop until the reader enters the new one
-      stopOnlineSync()
-      setStatus({ state: 'locked', error: 'The passcode has changed. Enter the new passcode in Settings.' })
-    } else {
-      setStatus({ state: navigator.onLine ? 'error' : 'offline', error: err.message })
-    }
+    setStatus({ state: navigator.onLine ? 'error' : 'offline', error: err.message })
   }
 }
 
@@ -212,6 +210,7 @@ async function pull() {
   let since = loadConfig()?.cursor || 0
   let first = true
   for (;;) {
+    if (!isConnected()) return // turned off on this device: stop here
     const body = { pull: true, since }
     if (first) {
       // small things travel whole and are merged on the server
@@ -226,6 +225,7 @@ async function pull() {
     }
     for (const c of res.changes || []) await applyRemote(c)
     since = res.cursor
+    if (!isConnected()) return // turned off while this page was arriving
     saveConfig({ ...loadConfig(), cursor: since })
     if (!res.more) break
   }
@@ -263,8 +263,21 @@ let unsubscribe = null
 const onOnline = () => syncNow()
 const onVisible = () => document.visibilityState === 'visible' && syncNow()
 
-export function startOnlineSync() {
-  if (!isConnected()) return
+// Called when the app opens. Switches the online copy on automatically when the site
+// has a database, unless the reader turned it off on this device.
+export async function startOnlineSync() {
+  if (isConnected()) return startSyncLoop()
+  if (isTurnedOff()) return
+  const health = await checkServer()
+  if (!health.configured) return // no database on this site: books stay on the device only
+  try {
+    await connect()
+  } catch (err) {
+    console.warn('Online copy could not start', err)
+  }
+}
+
+function startSyncLoop() {
   stopOnlineSync()
   setStatus({ state: 'idle', error: null })
   window.addEventListener('online', onOnline)
