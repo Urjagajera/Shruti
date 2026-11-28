@@ -1,0 +1,296 @@
+import { useState } from 'react'
+import { useParams, useNavigate, Link } from 'react-router-dom'
+import { useLiveQuery } from 'dexie-react-hooks'
+import { ArrowLeft, Play, Palette, Trash2, Camera, Type, Pencil, ArrowUp, ArrowDown, Heading, FileText, Bookmark, RotateCcw, CheckCheck } from 'lucide-react'
+import { db, listPages, listMarks, updateBook, setBookCover, deleteBook, addPage, updatePage, deletePage, movePage } from '../db'
+import BookForm from '../components/BookForm'
+import Modal from '../components/Modal'
+import AddPages from '../components/AddPages'
+import PageEditor from '../components/PageEditor'
+import MarksList from '../components/MarksList'
+import Cover from '../components/Cover'
+import CategoryTag from '../components/CategoryTag'
+import { usePageImage } from '../lib/hooks'
+import { useAllProgress, restartBook } from '../lib/progress'
+
+export default function BookDetail() {
+  const { id } = useParams()
+  const navigate = useNavigate()
+  const book = useLiveQuery(() => db.books.get(id), [id])
+  const pages = useLiveQuery(() => listPages(id), [id])
+  const marks = useLiveQuery(() => listMarks(id), [id])
+  const allProgress = useAllProgress()
+  const [tab, setTab] = useState('pages')
+  const [modal, setModal] = useState(null) // 'look' | 'add' | 'new-text' | {edit} | {chapter}
+  const [chapterDraft, setChapterDraft] = useState('')
+
+  if (book === undefined || pages === undefined || marks === undefined) return null
+  if (!book || book.deleted) {
+    return (
+      <main className="page">
+        <p>This book was not found.</p>
+        <Link to="/library">Back to library</Link>
+      </main>
+    )
+  }
+
+  const saved = allProgress[id] || { page: 0, at: 0 }
+  const lastPos = Math.min(saved.page, Math.max(0, pages.length - 1))
+  const finished = Boolean(saved.finished && pages.length)
+  const progress = finished ? 1 : saved.at && pages.length ? lastPos / pages.length : 0
+  const chapterCount = pages.filter((p) => p.chapterTitle).length
+  const read = (i) => navigate(`/book/${id}/read?page=${i}`)
+
+  return (
+    <main className="page">
+      <Link to="/library" className="back-link">
+        <ArrowLeft size={18} /> Library
+      </Link>
+
+      <section className="book-hero">
+        <Cover book={book} size="lg" />
+        <div className="book-hero-info">
+          <h1>{book.title}</h1>
+          {book.author && <p className="muted">by {book.author}</p>}
+          <div className="chips">
+            {book.category ? (
+              <CategoryTag name={book.category} link />
+            ) : (
+              <button className="chip add-cat" onClick={() => setModal('look')}>
+                + Add a category
+              </button>
+            )}
+            {finished && (
+              <span className="chip done-chip">
+                <CheckCheck size={14} /> Finished
+              </span>
+            )}
+            <span className="chip">
+              <FileText size={14} /> {pages.length} {pages.length === 1 ? 'page' : 'pages'}
+            </span>
+            {chapterCount > 0 && (
+              <span className="chip">
+                <Heading size={14} /> {chapterCount} {chapterCount === 1 ? 'chapter' : 'chapters'}
+              </span>
+            )}
+            {marks.length > 0 && (
+              <span className="chip">
+                <Bookmark size={14} /> {marks.length} saved
+              </span>
+            )}
+          </div>
+          {pages.length > 0 && (
+            <div className="hero-progress">
+              <div className="progress-line">
+                <span style={{ width: `${Math.round(progress * 100)}%` }} />
+              </div>
+              <span className="muted small">{Math.round(progress * 100)}% read</span>
+            </div>
+          )}
+          <div className="row wrap">
+            {finished ? (
+              <button
+                className="btn primary lg"
+                onClick={() => {
+                  restartBook(id)
+                  read(0)
+                }}
+              >
+                <RotateCcw size={18} /> Read again
+              </button>
+            ) : (
+              <button className="btn primary lg" disabled={!pages.length} onClick={() => read(lastPos)}>
+                <Play size={18} fill="currentColor" /> {lastPos > 0 ? `Continue from page ${lastPos + 1}` : 'Read & listen'}
+              </button>
+            )}
+            <button className="btn" onClick={() => setModal('look')}>
+              <Palette size={18} /> Edit cover & style
+            </button>
+            <button
+              className="btn ghost danger"
+              onClick={async () => {
+                if (confirm(`Delete "${book.title}" and all its pages?`)) {
+                  await deleteBook(id)
+                  navigate('/library')
+                }
+              }}
+            >
+              <Trash2 size={18} /> Delete
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <div className="tabs" role="tablist">
+        <button role="tab" aria-selected={tab === 'pages'} className={'tab' + (tab === 'pages' ? ' active' : '')} onClick={() => setTab('pages')}>
+          Pages
+        </button>
+        <button role="tab" aria-selected={tab === 'notes'} className={'tab' + (tab === 'notes' ? ' active' : '')} onClick={() => setTab('notes')}>
+          Bookmarks & notes {marks.length > 0 && <span className="count">{marks.length}</span>}
+        </button>
+      </div>
+
+      {tab === 'pages' && (
+        <section className="card">
+          <div className="row between">
+            <p className="muted small">Tap a page to read it. Use the heading button to start a chapter.</p>
+            <div className="row wrap">
+              <button className="btn" onClick={() => setModal('new-text')}>
+                <Type size={18} /> Type a page
+              </button>
+              <button className="btn primary" onClick={() => setModal('add')}>
+                <Camera size={18} /> Add from photos
+              </button>
+            </div>
+          </div>
+          {pages.length === 0 && (
+            <div className="empty-note">
+              <p>No pages yet. Add photos of the book's pages to begin.</p>
+            </div>
+          )}
+          <ol className="page-list">
+            {pages.map((p, i) => (
+              <PageRow
+                key={p.id}
+                page={p}
+                index={i}
+                isFirst={i === 0}
+                isLast={i === pages.length - 1}
+                onRead={() => read(i)}
+                onEdit={() => setModal({ edit: p })}
+                onChapter={() => {
+                  setChapterDraft(p.chapterTitle || '')
+                  setModal({ chapter: p })
+                }}
+                onUp={() => movePage(id, p.id, -1)}
+                onDown={() => movePage(id, p.id, 1)}
+                onDelete={() => confirm(`Delete page ${i + 1}?`) && deletePage(p.id)}
+              />
+            ))}
+          </ol>
+        </section>
+      )}
+
+      {tab === 'notes' && (
+        <section className="card">
+          <MarksList marks={marks} pages={pages} onOpen={(i) => read(i)} />
+        </section>
+      )}
+
+      {modal === 'look' && (
+        <Modal title="Edit book" onClose={() => setModal(null)} wide>
+          <BookForm
+            initial={book}
+            onCancel={() => setModal(null)}
+            onSubmit={async ({ coverBlob, coverChanged, ...fields }) => {
+              await updateBook(id, fields)
+              if (coverChanged) await setBookCover(id, coverBlob)
+              setModal(null)
+            }}
+          />
+        </Modal>
+      )}
+      {modal === 'add' && (
+        <Modal title="Add pages from photos" onClose={() => setModal(null)} wide>
+          <AddPages bookId={id} onDone={() => setModal(null)} />
+        </Modal>
+      )}
+      {modal === 'new-text' && (
+        <Modal title="Type a page" onClose={() => setModal(null)} wide>
+          <PageEditor
+            onCancel={() => setModal(null)}
+            onSave={async (text) => {
+              if (text) await addPage(id, { text })
+              setModal(null)
+            }}
+          />
+        </Modal>
+      )}
+      {modal?.edit && (
+        <Modal title="Edit page text" onClose={() => setModal(null)} wide>
+          <PageEditor
+            page={modal.edit}
+            onCancel={() => setModal(null)}
+            onSave={async (text) => {
+              await updatePage(modal.edit.id, { text })
+              setModal(null)
+            }}
+          />
+        </Modal>
+      )}
+      {modal?.chapter && (
+        <Modal title="Chapter" onClose={() => setModal(null)}>
+          <form
+            className="stack"
+            onSubmit={async (e) => {
+              e.preventDefault()
+              await updatePage(modal.chapter.id, { chapterTitle: chapterDraft.trim() })
+              setModal(null)
+            }}
+          >
+            <label className="field">
+              <span>Chapter that starts on this page</span>
+              <input value={chapterDraft} onChange={(e) => setChapterDraft(e.target.value)} placeholder="e.g. Chapter 1: The Journey" autoFocus />
+              <small className="muted">Leave empty if no chapter starts here.</small>
+            </label>
+            <div className="row end">
+              {modal.chapter.chapterTitle && (
+                <button
+                  type="button"
+                  className="btn ghost danger"
+                  onClick={async () => {
+                    await updatePage(modal.chapter.id, { chapterTitle: '' })
+                    setModal(null)
+                  }}
+                >
+                  Remove chapter
+                </button>
+              )}
+              <button className="btn primary">Save</button>
+            </div>
+          </form>
+        </Modal>
+      )}
+    </main>
+  )
+}
+
+function PageRow({ page, index, isFirst, isLast, onRead, onEdit, onChapter, onUp, onDown, onDelete }) {
+  const img = usePageImage(page)
+  const preview = page.text ? page.text.slice(0, 160) + (page.text.length > 160 ? '…' : '') : 'No text yet. Use Edit to type it.'
+  return (
+    <>
+      {page.chapterTitle && (
+        <li className="chapter-row">
+          <Heading size={16} /> {page.chapterTitle}
+        </li>
+      )}
+      <li className="page-row">
+        <button className="page-thumb" onClick={onRead} aria-label={`Read page ${index + 1}`}>
+          {img ? <img src={img} alt="" /> : <span>{index + 1}</span>}
+        </button>
+        <div className="page-info" onClick={onRead}>
+          <strong>Page {index + 1}</strong>
+          <p className={page.text ? 'small' : 'small muted'}>{preview}</p>
+        </div>
+        <div className="page-actions">
+          <button className="icon-btn sm" onClick={onEdit} title="Edit text" aria-label="Edit text">
+            <Pencil size={17} />
+          </button>
+          <button className={'icon-btn sm' + (page.chapterTitle ? ' active' : '')} onClick={onChapter} title="Chapter" aria-label="Set chapter">
+            <Heading size={17} />
+          </button>
+          <button className="icon-btn sm" onClick={onUp} disabled={isFirst} title="Move up" aria-label="Move up">
+            <ArrowUp size={17} />
+          </button>
+          <button className="icon-btn sm" onClick={onDown} disabled={isLast} title="Move down" aria-label="Move down">
+            <ArrowDown size={17} />
+          </button>
+          <button className="icon-btn sm" onClick={onDelete} title="Delete page" aria-label="Delete page">
+            <Trash2 size={17} />
+          </button>
+        </div>
+      </li>
+    </>
+  )
+}
