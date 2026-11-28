@@ -3,6 +3,7 @@ import { useAuth } from '../cloud/auth'
 import ThemePicker from '../components/ThemePicker'
 import SampleBooksButton from '../components/SampleBooksButton'
 import DeviceLibrary from '../components/DeviceLibrary'
+import OnlineCopy from '../components/OnlineCopy'
 import { useSyncStatus, syncNow } from '../cloud/sync'
 import { useSettings, setSettings } from '../settings'
 import { useVoices, findVoice, synthSupported } from '../lib/speech'
@@ -65,6 +66,8 @@ export default function Settings() {
           </div>
         </section>
       )}
+
+      {!cloudEnabled && <OnlineCopy />}
 
       <DeviceLibrary />
 

@@ -6,9 +6,9 @@ const LIGHT = { bg: '#f3f1ec', side: '#faf9f6', text: '#1f1e1c', btn: '#262523',
 const DARK = { bg: '#151412', side: '#1a1916', text: '#ecebe6', btn: '#ecebe6', accent: '#ff6f61' }
 
 const MODES = [
-  { id: 'auto', label: 'Auto', note: 'Follows your phone', icon: SunMoon },
-  { id: 'light', label: 'Paper', note: 'Always light', icon: Sun },
+  { id: 'light', label: 'Paper', note: 'Light · the default', icon: Sun },
   { id: 'dark', label: 'Paper Night', note: 'Always dark', icon: Moon },
+  { id: 'auto', label: 'Auto', note: 'Follows your device', icon: SunMoon },
 ]
 
 function Preview({ c }) {

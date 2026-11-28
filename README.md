@@ -14,6 +14,7 @@ Shruti is an installable web app (PWA): open it in a browser, add it to your Hom
 - [Getting started](#getting-started)
 - [Using Shruti on an iPad or phone](#using-shruti-on-an-ipad-or-phone)
 - [Where your data lives](#where-your-data-lives)
+- [Online copy (Neon PostgreSQL)](#online-copy-neon-postgresql)
 - [Deploying to Vercel](#deploying-to-vercel)
 - [Environment variables](#environment-variables)
 - [Tech stack](#tech-stack)
@@ -51,7 +52,7 @@ Shruti is an installable web app (PWA): open it in a browser, add it to your Hom
 - **Library**: wooden shelves (Currently reading, Next up, Finished), shelves by category, and an All books grid with filters and search.
 
 ### Look and feel
-- **Paper** theme with a matching **Paper Night** version; Auto follows the device's light or dark mode.
+- **Paper** (light, the default) with a matching **Paper Night**; or Auto, which follows the device's light or dark mode.
 - **Made for every screen**: phones get a bottom tab bar; tablets get a labelled side rail, two-column home and side panels in the reader; computers get a slim icon rail.
 
 ---
@@ -92,14 +93,46 @@ Opening it from the Home Screen matters on Apple devices: Safari deletes a websi
 
 ## Where your data lives
 
-There is **no login**. Each device keeps its own library in the browser's storage (IndexedDB): books, page photos, covers, notes, saved words, reading progress and settings. It stays across restarts and works offline.
+There is **no login**. Each device keeps its library in the browser's storage (IndexedDB): books, page photos, covers, notes, saved words, reading progress and settings. It stays across restarts and works offline. Optionally, an [online copy](#online-copy-neon-postgresql) in your own Neon database keeps devices in sync.
 
 - **Protected storage**: Shruti asks the browser to keep its data permanently. Browsers grant this to installed apps (see above). Settings shows whether it is protected and how much space the library uses.
 - **Backup and restore**: Settings → *Your library on this device*:
   - **Download backup** saves everything (photos and covers included) as one `.json` file.
   - **Restore from backup** adds a backup to the device. Nothing already there is removed.
   - Use this to move a library between devices (e.g. PC → iPad) or to keep a safe copy in iCloud Drive / Google Drive.
-- **Data belongs to the web address**: if Shruti moves to a new address, carry the library over with a backup.
+- **Data belongs to the web address**: if Shruti moves to a new address, carry the library over with a backup (or reconnect the online copy).
+
+---
+
+## Online copy (Neon PostgreSQL)
+
+Keeps your library in your own PostgreSQL database as well, so it is backed up automatically and every device (e.g. PC and iPad) shares the same books, photos, notes, words and reading progress. There is still no login screen: a **passcode** protects it.
+
+**How it works**
+
+```
+iPad / PC (browser, IndexedDB) ──►  /api/*  (Vercel functions)  ──►  Neon PostgreSQL
+           passcode in the x-shruti-passcode header      DATABASE_URL stays on the server
+```
+
+- Each device keeps working offline; changes are sent when online: a few seconds after each change, when the app comes back to the screen, when the connection returns, and every 2 minutes.
+- If two devices change the same item, the newest change wins. Reading position per book keeps the most recent; reading time per day keeps the larger value.
+- Page photos and covers are stored in the database too (`shruti_blobs`).
+- The API creates its tables on first use: `shruti_records` (books, pages, notes, words), `shruti_blobs` (images), `shruti_kv` (reading progress, stats).
+
+**Set it up**
+
+1. Create a free project at [neon.tech](https://neon.tech) (or add Neon from Vercel's Storage tab) and copy its connection string.
+2. Put `DATABASE_URL` and a long `SHRUTI_PASSCODE` in `.env` (local) and in Vercel's environment variables (deployed).
+3. In Shruti: **Settings → Online copy**, enter the passcode, then **Connect**. The first sync uploads this device's books and downloads what is already online. Do the same on each device.
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /api/health` | Is the online copy set up, and is the passcode right? Returns no library data |
+| `POST /api/sync` | Send changes; receive changes since the device's last sync; merge progress and stats |
+| `GET` / `POST /api/blob` | Download / upload a page photo or cover |
+
+`npm run dev` serves these endpoints too (via a small Vite plugin), so no Vercel CLI is needed locally.
 
 ---
 
@@ -109,12 +142,12 @@ The project is ready for Vercel (`vercel.json` sends every route to the app).
 
 1. Push this repository to GitHub.
 2. On [vercel.com](https://vercel.com): **Add New → Project**, import the GitHub repository.
-3. Vercel detects **Vite** automatically: build command `npm run build`, output folder `dist`.
-4. Add any environment variables (see below), then **Deploy**.
+3. Vercel detects **Vite** automatically: build command `npm run build`, output folder `dist`. The files in `api/` become serverless functions automatically.
+4. Under **Environment Variables**, add `DATABASE_URL` and `SHRUTI_PASSCODE` (for the online copy), then **Deploy**.
 
 Every push to the main branch redeploys automatically. Vercel serves the site over HTTPS, which installing as an app needs.
 
-Other static hosts (Netlify, Cloudflare Pages) also work: `public/_redirects` handles routing on Netlify.
+Without the online copy, any static host (Netlify, Cloudflare Pages) also works: `public/_redirects` handles routing on Netlify.
 
 ---
 
@@ -122,12 +155,13 @@ Other static hosts (Netlify, Cloudflare Pages) also work: `public/_redirects` ha
 
 Copy `.env.example` to `.env` for local development; on Vercel, add them under **Project → Settings → Environment Variables**. **Never commit `.env`**: it is ignored by git.
 
-| Variable | Used by | Status |
+| Variable | Used by | Needed for |
 |---|---|---|
-| `DATABASE_URL` | Server only: the Neon PostgreSQL connection string | Prepared for the planned online copy of the library; the app does not use it yet |
+| `DATABASE_URL` | Server only (`api/`): Neon PostgreSQL connection string | Online copy |
+| `SHRUTI_PASSCODE` | Server only (`api/`): passcode every request must send | Online copy |
 | `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` | Browser: optional Supabase login and sync | Optional; leave empty to run without login |
 
-> Variables starting with `VITE_` are built into the website and visible to anyone. **Never put a database password in a `VITE_` variable.** `DATABASE_URL` must only ever be read by server code (Vercel functions), never by the browser.
+> Variables starting with `VITE_` are built into the website and visible to anyone. **Never put the database URL or the passcode in a `VITE_` variable.** They are read only by the functions in `api/`, never by the browser.
 
 ### Optional: Supabase login and sync
 
@@ -147,6 +181,7 @@ The app can also sync through Supabase with email login. It stays switched off u
 | Word meanings | dictionaryapi.dev, MyMemory | `src/lib/meaning.js` |
 | Real book covers | Open Library Covers API | `src/lib/covers.js` |
 | Icons | lucide-react | |
+| Online copy | Vercel functions + Neon PostgreSQL (`@neondatabase/serverless`) | `api/`, `src/cloud/online.js` |
 | Optional login & sync | Supabase | `src/cloud/`, `supabase/schema.sql` |
 
 Notes:
@@ -162,7 +197,8 @@ Notes:
 Shruti/
 ├── index.html              app shell, fonts, theme set before load
 ├── vite.config.js          build + PWA (offline caching, app manifest)
-├── vercel.json             route everything to the app (Vercel)
+├── vercel.json             route everything except /api to the app (Vercel)
+├── api/                    online copy: Vercel functions (health, sync, blob) talking to Neon
 ├── public/                 icons, favicon, Netlify redirects
 ├── supabase/schema.sql     optional Supabase tables, storage and access rules
 └── src/
@@ -174,7 +210,7 @@ Shruti/
     ├── pages/              Home, Library, BookDetail, Reader, Words, Stats, Settings, Login
     ├── components/         reusable parts (cover, open book, panels, pickers…)
     ├── lib/                OCR, speech, meanings, covers, backup, progress, stats…
-    └── cloud/              optional Supabase login and sync
+    └── cloud/              online copy sync (online.js) and optional Supabase login and sync
 ```
 
 ---
@@ -187,8 +223,8 @@ All colours, fonts and shapes are CSS variables at the top of `src/styles.css`: 
 
 ## Roadmap
 
-- **Online copy of the library in PostgreSQL (Neon)**: small Vercel API functions protected by a passcode, so the library is backed up online automatically and can open on more than one device.
 - Crop photos before reading the text.
+- Different passcodes for different readers (several libraries in one database).
 
 ---
 

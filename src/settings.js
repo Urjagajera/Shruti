@@ -8,7 +8,8 @@ const DEFAULTS = {
   meaningLang: 'off', // translation for tapped words: 'off' | 'gu' | 'hi'
   autoNextPage: true,
   dailyGoal: 15, // minutes
-  themeMode: 'auto', // 'auto' (follow phone) | 'light' | 'dark'
+  themeMode: 'light', // 'light' (Paper, the default) | 'dark' (Paper Night) | 'auto' (follow the device)
+  themeVersion: 2,
 }
 
 let current = load()
@@ -16,7 +17,14 @@ const listeners = new Set()
 
 function load() {
   try {
-    return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) || '{}') }
+    const saved = JSON.parse(localStorage.getItem(KEY) || '{}')
+    // The default used to be 'auto', and it was saved along with any other setting.
+    // Move those devices to the new light default once; later choices are kept.
+    if (saved.themeVersion !== 2) {
+      if (!saved.themeMode || saved.themeMode === 'auto') saved.themeMode = 'light'
+      saved.themeVersion = 2
+    }
+    return { ...DEFAULTS, ...saved }
   } catch {
     return { ...DEFAULTS }
   }

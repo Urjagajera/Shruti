@@ -10,6 +10,7 @@
     "icons": "pwa-assets-generator --preset minimal-2023 public/icon.svg"
   },
   "dependencies": {
+    "@neondatabase/serverless": "^1.2.2",
     "@supabase/supabase-js": "^2.46.1",
     "dexie": "^4.0.10",
     "dexie-react-hooks": "^1.1.7",

@@ -5,6 +5,7 @@ import { useSettings, setSettings } from '../settings'
 import { useSystemDark, isDarkMode } from '../lib/theme'
 import { useAuth } from '../cloud/auth'
 import { useSyncStatus } from '../cloud/sync'
+import { useOnlineStatus } from '../cloud/online'
 
 export function useReaderName() {
   const { user } = useAuth()
@@ -19,13 +20,17 @@ export default function TopBar() {
   const navigate = useNavigate()
   const [q, setQ] = useState('')
   const { cloudEnabled } = useAuth()
-  const sync = useSyncStatus()
+  const supabaseSync = useSyncStatus()
+  const online = useOnlineStatus()
   const name = useReaderName()
   const { themeMode } = useSettings()
   const dark = isDarkMode(themeMode, useSystemDark())
 
-  const SyncIcon = !cloudEnabled || sync.state === 'offline' || sync.state === 'error' ? CloudOff : sync.state === 'syncing' ? RefreshCw : Cloud
-  const status = !cloudEnabled ? 'On this device' : { syncing: 'Syncing…', offline: 'Offline', error: 'Sync issue' }[sync.state] || 'Synced'
+  // Supabase login (optional) or the passcode online copy; otherwise this device only
+  const sync = cloudEnabled ? supabaseSync : online
+  const syncing = cloudEnabled || online.state !== 'off'
+  const SyncIcon = !syncing || ['offline', 'error', 'locked'].includes(sync.state) ? CloudOff : sync.state === 'syncing' ? RefreshCw : Cloud
+  const status = !syncing ? 'On this device' : { syncing: 'Syncing…', offline: 'Offline', error: 'Sync issue', locked: 'Passcode needed' }[sync.state] || 'Synced'
 
   return (
     <header className="topbar">

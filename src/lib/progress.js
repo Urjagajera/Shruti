@@ -40,6 +40,21 @@ export function markFinished(bookId, page) {
   write(bookId, { page, at: Date.now(), finished: true })
 }
 
+export function getAllProgress() {
+  return cache
+}
+
+// Replace every book's position at once (used after the online copy merges devices)
+export function replaceAllProgress(all) {
+  cache = { ...(all || {}) }
+  try {
+    localStorage.setItem(KEY, JSON.stringify(cache))
+  } catch {
+    /* ignore */
+  }
+  listeners.forEach((fn) => fn())
+}
+
 export function restartBook(bookId) {
   write(bookId, { page: 0, at: Date.now(), finished: false })
 }

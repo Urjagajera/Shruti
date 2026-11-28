@@ -16,7 +16,8 @@
       // Apply the saved theme before the app loads, so there is no flash of the wrong colours
       try {
         var s = JSON.parse(localStorage.getItem('shruti-settings') || '{}')
-        var mode = s.themeMode || 'auto'
+        // light (Paper) is the default; older saved 'auto' counts as the default too (see settings.js)
+        var mode = s.themeVersion === 2 ? s.themeMode || 'light' : s.themeMode === 'dark' ? 'dark' : 'light'
         var dark = mode === 'dark' || (mode === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches)
         document.documentElement.dataset.theme = dark ? 'paper-night' : 'paper'
       } catch (e) {}

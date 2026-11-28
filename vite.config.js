@@ -1,10 +1,39 @@
-import { defineConfig } from 'vite'
+import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 
-export default defineConfig({
+// In development, serve the Vercel functions in /api from the Vite dev server,
+// so `npm run dev` works with the online copy without the Vercel CLI.
+function devApi() {
+  return {
+    name: 'shruti-dev-api',
+    configureServer(server) {
+      server.middlewares.use(async (req, res, next) => {
+        const path = new URL(req.url, 'http://local').pathname
+        const m = path.match(/^\/api\/([a-z]+)\/?$/)
+        if (!m) return next()
+        try {
+          const mod = await server.ssrLoadModule(`/api/${m[1]}.js`)
+          await mod.default(req, res)
+        } catch (err) {
+          res.statusCode = err?.code === 'ERR_LOAD_URL' ? 404 : 500
+          res.end(JSON.stringify({ error: 'dev-api', message: String(err?.message || err) }))
+        }
+      })
+    },
+  }
+}
+
+export default defineConfig(({ mode }) => {
+  // Server-only secrets for the dev API (Vercel provides these itself in production).
+  // They are NOT exposed to the browser: only VITE_* variables are.
+  const env = loadEnv(mode, process.cwd(), '')
+  for (const key of ['DATABASE_URL', 'SHRUTI_PASSCODE']) if (env[key] && !process.env[key]) process.env[key] = env[key]
+
+  return {
   plugins: [
     react(),
+    devApi(),
     VitePWA({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.ico', 'apple-touch-icon-180x180.png', 'icon.svg'],
@@ -26,6 +55,7 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,ico}'],
         navigateFallback: '/index.html',
+        navigateFallbackDenylist: [/^\/api\//], // the API must always reach the server
         runtimeCaching: [
           {
             // Google Fonts, so the app looks the same offline
@@ -52,4 +82,5 @@ export default defineConfig({
       },
     }),
   ],
+  }
 })

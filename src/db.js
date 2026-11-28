@@ -101,6 +101,7 @@ export async function setBookCover(id, blob) {
   if (!book) return
   await updateBook(id, {
     coverBlob: blob,
+    coverBlobRef: null, // new photo: the online copy uploads it on the next sync
     coverPath: null,
     oldCoverPath: book.coverPath || book.oldCoverPath || null,
   })
