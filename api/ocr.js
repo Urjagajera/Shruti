@@ -7,7 +7,7 @@
 // Environment (server only, never VITE_…):
 //   GEMINI_API_KEY   the key; without it this endpoint answers 503 and the app uses
 //                    the in-browser reader instead
-//   GEMINI_MODEL     optional, e.g. "gemini-flash-latest" (the default)
+//   GEMINI_MODEL     optional: a model to try first (default: Flash, then Flash-Lite)
 //
 // Note: page photos are sent to Google to be read. On the free tier Google may use
 // what is sent to improve its products, so don't send pages with private information.
@@ -29,7 +29,7 @@ Rules:
 
 export const ocrConfigured = () => Boolean(process.env.GEMINI_API_KEY)
 
-let modelCache = null
+let lastGood = null // the model that worked last time is tried first
 
 // The newest "flash" model this key can use (only needed if the default name stops working)
 async function findModel(key) {
@@ -46,10 +46,18 @@ async function findModel(key) {
   return usable[0] || null
 }
 
-async function generate(key, model, image) {
+// Models to try in order: if one is busy (Google says "high demand"), slow or retired,
+// the next one reads the page instead. Flash is the most accurate; Flash-Lite is
+// quicker and usually has room when Flash is busy.
+const DEFAULT_MODELS = ['gemini-flash-latest', 'gemini-flash-lite-latest']
+const ATTEMPT_MS = 22000 // give up on one model after this long
+const TOTAL_MS = 55000 // stay inside the function's 60 s limit
+
+async function generate(key, model, image, ms) {
   return fetch(`${API}/models/${model}:generateContent`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+    signal: AbortSignal.timeout(ms),
     body: JSON.stringify({
       contents: [{ role: 'user', parts: [{ inline_data: { mime_type: 'image/jpeg', data: image } }, { text: PROMPT }] }],
       generationConfig: { temperature: 0 },
@@ -65,30 +73,45 @@ export default async function handler(req, res) {
     const { image } = await readJson(req)
     if (typeof image !== 'string' || image.length < 100) return send(res, 400, { error: 'no-image' })
 
-    let model = modelCache || process.env.GEMINI_MODEL || 'gemini-flash-latest'
-    let r = await generate(key, model, image)
-    if (r.status === 404 || r.status === 400) {
-      // the model name may be retired: look up a current one and try again
-      const found = await findModel(key)
-      if (found && found !== model) {
-        model = found
-        r = await generate(key, model, image)
+    const started = Date.now()
+    const models = [...new Set([lastGood, process.env.GEMINI_MODEL, ...DEFAULT_MODELS].filter(Boolean))]
+    let lookedUp = false
+    let lastStatus = 0
+    for (let i = 0; i < models.length; i++) {
+      const left = TOTAL_MS - (Date.now() - started)
+      if (left < 3000) break
+      const model = models[i]
+      let r
+      try {
+        r = await generate(key, model, image, Math.min(ATTEMPT_MS, left))
+      } catch (err) {
+        console.warn('[shruti ocr]', model, err.name === 'TimeoutError' ? 'too slow' : err.message)
+        lastStatus = 504
+        continue
       }
+      if (r.ok) {
+        const data = await r.json()
+        const parts = data.candidates?.[0]?.content?.parts || []
+        const text = parts
+          .filter((p) => !p.thought)
+          .map((p) => p.text || '')
+          .join('')
+          .trim()
+        lastGood = model
+        return send(res, 200, { text, model })
+      }
+      lastStatus = r.status
+      console.warn('[shruti ocr]', model, r.status, (await r.text()).slice(0, 300))
+      if (r.status === 401 || r.status === 403) return send(res, 502, { error: 'bad-key', status: r.status })
+      if ((r.status === 404 || r.status === 400) && !lookedUp) {
+        // a model name may be retired: add the newest one this key can use
+        lookedUp = true
+        const found = await findModel(key)
+        if (found && !models.includes(found)) models.push(found)
+      }
+      if (lastGood === model) lastGood = null
     }
-    if (!r.ok) {
-      const detail = await r.text()
-      console.error('[shruti ocr]', r.status, detail.slice(0, 500))
-      return send(res, r.status === 429 ? 429 : 502, { error: r.status === 429 ? 'busy' : 'reader-error', status: r.status })
-    }
-    modelCache = model
-    const data = await r.json()
-    const parts = data.candidates?.[0]?.content?.parts || []
-    const text = parts
-      .filter((p) => !p.thought)
-      .map((p) => p.text || '')
-      .join('')
-      .trim()
-    return send(res, 200, { text, model })
+    return send(res, lastStatus === 429 ? 429 : 503, { error: 'busy', status: lastStatus })
   } catch (err) {
     console.error('[shruti ocr]', err)
     return send(res, 500, { error: 'server-error', message: err.message })

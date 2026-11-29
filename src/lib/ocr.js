@@ -157,6 +157,7 @@ export async function recognizeExact(jpeg) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ image: await toBase64(jpeg) }),
     cache: 'no-store',
+    signal: AbortSignal.timeout(65000), // the server gives up at about 55 s
   })
   if (!res.ok) {
     let info = {}
