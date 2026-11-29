@@ -103,11 +103,11 @@ export default function MeaningPanel({ word, lang, bookId, sentence, onClose, on
       </div>
 
       <div className="meaning-actions">
-        <button className={'btn' + (saved ? ' saved' : ' primary')} onClick={toggleSave} disabled={!clean} aria-pressed={Boolean(saved)}>
-          <Star size={18} fill={saved ? 'currentColor' : 'none'} /> {saved ? 'Saved to words' : 'Save word'}
+        <button className="btn primary" onClick={onReadFrom}>
+          <Play size={16} fill="currentColor" /> Read from here
         </button>
-        <button className="btn" onClick={onReadFrom}>
-          <Play size={16} /> Read from here
+        <button className={'btn' + (saved ? ' saved' : '')} onClick={toggleSave} disabled={!clean} aria-pressed={Boolean(saved)}>
+          <Star size={18} fill={saved ? 'currentColor' : 'none'} /> {saved ? 'Saved to words' : 'Save word'}
         </button>
       </div>
     </aside>

@@ -1086,3 +1086,11 @@ a.cat-tag:hover { background: color-mix(in srgb, var(--cat) 20%, transparent); }
 .pdf-range { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .pdf-range input { width: 5.5em; padding: 8px 10px; border: 1px solid var(--border-strong); border-radius: 10px; background: var(--surface); color: var(--text); font: inherit; }
 .pdf-box progress { width: 100%; }
+
+/* ---------- where reading starts (under the player) ---------- */
+.start-hint {
+  display: flex; align-items: center; justify-content: center; gap: 6px 14px; flex-wrap: wrap;
+  font-size: 0.85rem; color: var(--muted); padding: 2px 8px 6px; text-align: center;
+}
+.start-hint strong { color: var(--text); }
+.start-hint .link-btn { display: inline-flex; align-items: center; gap: 4px; font-size: 0.85rem; padding: 2px 4px; }

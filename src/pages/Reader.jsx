@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useParams, useSearchParams, useNavigate } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import {
-  ArrowLeft, List, Search, Bookmark, BookmarkCheck, Type, Play, Pause, SkipBack, SkipForward, Moon, Highlighter, StickyNote, X, CheckCheck,
+  ArrowLeft, List, Search, Bookmark, BookmarkCheck, Type, Play, Pause, SkipBack, SkipForward, Moon, Highlighter, StickyNote, X, CheckCheck, RotateCcw,
 } from 'lucide-react'
 import { db, listPages, listMarks, addMark, deleteMark, addStats } from '../db'
 import { Narrator, tokenize, useVoices, findVoice, synthSupported } from '../lib/speech'
@@ -319,7 +319,12 @@ export default function Reader() {
     const el = e.target.closest('[data-i]')
     if (!el) return
     const i = Number(el.dataset.i)
-    // Always open the word panel: meaning, save, or read from this word
+    // While listening: carry on reading from the tapped word
+    if (narrator.playing) {
+      narrator.play(i)
+      return
+    }
+    // Otherwise open the word panel: read from this word, meaning, or save
     setDrawer(null)
     setPanel({ word: words[i].text, index: i })
   }
@@ -440,6 +445,23 @@ export default function Reader() {
           <span style={{ width: `${((pageIndex + 1) / total) * 100}%` }} />
         </div>
         {!synthSupported && <p className="error small">This browser cannot read aloud. Try Chrome or Edge.</p>}
+        {synthSupported && !playing && (
+          <div className="start-hint">
+            {wordIndex > 0 && words[wordIndex] ? (
+              <>
+                <span>
+                  Starts from “<strong>{words[wordIndex].text.replace(/^[^\w]+|[^\w]+$/g, '') || words[wordIndex].text}</strong>”
+                </span>
+                <button className="link-btn" onClick={() => narrator.setIndex(0)}>
+                  <RotateCcw size={14} /> From the top of the page
+                </button>
+              </>
+            ) : (
+              <span>Tap any word to start reading from there</span>
+            )}
+          </div>
+        )}
+        {synthSupported && playing && <div className="start-hint">Tap any word to jump there</div>}
         <div className="player-controls">
           <div className="player-side">
             <button
