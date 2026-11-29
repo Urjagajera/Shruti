@@ -124,7 +124,9 @@ export class Narrator {
     this.playing = false
     this.session = 0
     this.timer = null
+    this.gapTimer = null
     this.utterances = []
+    this.pauseMs = 0 // silence after each sentence (0 = read straight on)
   }
 
   load(text) {
@@ -141,6 +143,13 @@ export class Narrator {
 
   setRate(rate) {
     this.rate = rate
+    if (this.playing) this.play(this.index)
+  }
+
+  // Pause after each sentence, in ms (a paragraph gets twice as long). 0 = no extra pauses.
+  setPause(ms) {
+    if (ms === this.pauseMs) return
+    this.pauseMs = ms
     if (this.playing) this.play(this.index)
   }
 
@@ -165,6 +174,7 @@ export class Narrator {
   stop() {
     this.session++
     this.clearTimer()
+    clearTimeout(this.gapTimer)
     if (synthSupported) speechSynthesis.cancel()
     this.setPlaying(false)
   }
@@ -251,6 +261,7 @@ export class Narrator {
       this.onEnd?.()
       return
     }
+    if (this.pauseMs > 0) return this.speakSentence(from, session)
     const passages = []
     for (let i = from; i < this.words.length; ) {
       const to = this.passageEnd(i)
@@ -262,7 +273,28 @@ export class Narrator {
     for (const u of this.utterances) speechSynthesis.speak(u)
   }
 
-  makeUtterance(from, to, session, last) {
+  // With pauses: one sentence at a time, then a moment of silence before the next.
+  // Slower speeds get a little longer pauses.
+  speakSentence(from, session) {
+    if (session !== this.session) return
+    let to = this.sentenceEnd(from)
+    // a very long sentence is still split, like passages are
+    const p = this.passageEnd(from)
+    if (p < to) to = p
+    const last = to >= this.words.length
+    const u = this.makeUtterance(from, to, session, last, () => {
+      const paragraph = /\n\s*\n/.test(this.text.slice(this.words[to - 1].end, this.words[to].start))
+      const slow = this.rate < 1 ? Math.min(2, 1 / this.rate) : 1
+      const wait = this.pauseMs * (paragraph ? 2 : 1) * slow
+      this.index = to
+      this.gapTimer = setTimeout(() => this.speakSentence(to, session), wait)
+    })
+    this.utterances = [u]
+    if (speechSynthesis.paused) speechSynthesis.resume()
+    speechSynthesis.speak(u)
+  }
+
+  makeUtterance(from, to, session, last, next) {
     const base = this.words[from].start
     const u = new SpeechSynthesisUtterance(this.text.slice(base, this.words[to - 1].end).replace(/\n/g, ' ')) // same length, so word positions still match
     u.rate = this.rate
@@ -293,6 +325,8 @@ export class Narrator {
       if (last) {
         this.setPlaying(false)
         this.onEnd?.()
+      } else if (next) {
+        next()
       } else {
         this.index = to // where to resume if paused between passages
       }

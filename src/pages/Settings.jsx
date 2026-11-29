@@ -3,7 +3,7 @@ import ThemePicker from '../components/ThemePicker'
 import SampleBooksButton from '../components/SampleBooksButton'
 import DeviceLibrary from '../components/DeviceLibrary'
 import OnlineCopy from '../components/OnlineCopy'
-import { useSettings, setSettings } from '../settings'
+import { useSettings, setSettings, PAUSES } from '../settings'
 import { findVoice, synthSupported } from '../lib/speech'
 import VoicePicker from '../components/VoicePicker'
 import { MEANING_LANGS, meaningLangOf } from '../lib/meaning'
@@ -51,7 +51,18 @@ export default function Settings() {
         </div>
         <label className="field">
           <span>Speed: {settings.rate}×</span>
-          <input type="range" min="0.5" max="2" step="0.25" value={settings.rate} onChange={(e) => setSettings({ rate: Number(e.target.value) })} />
+          <input type="range" min="0.25" max="2" step="0.25" value={settings.rate} onChange={(e) => setSettings({ rate: Number(e.target.value) })} />
+        </label>
+        <label className="field">
+          <span>Pause after each sentence</span>
+          <select value={settings.pauses || 'short'} onChange={(e) => setSettings({ pauses: e.target.value })}>
+            {PAUSES.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.label}
+              </option>
+            ))}
+          </select>
+          <small className="muted">A moment of silence after each sentence (twice as long after a paragraph), so it is easier to follow.</small>
         </label>
         <div>
           <button className="btn" onClick={testVoice} disabled={!synthSupported}>

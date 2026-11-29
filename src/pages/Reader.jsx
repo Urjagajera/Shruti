@@ -8,7 +8,7 @@ import { db, listPages, listMarks, addMark, deleteMark, addStats, updatePage } f
 import { pageHeadings, withHeading, chapterAt, contentsOf, startsChapter } from '../lib/headings'
 import { Narrator, tokenize, useVoices, findVoice, synthSupported } from '../lib/speech'
 import VoicePicker from '../components/VoicePicker'
-import { useSettings, getSettings, setSettings, changeTextSize, TEXT_SIZE_MIN, TEXT_SIZE_MAX } from '../settings'
+import { useSettings, getSettings, setSettings, changeTextSize, TEXT_SIZE_MIN, TEXT_SIZE_MAX, PAUSES, pauseMsOf } from '../settings'
 import { usePageImage } from '../lib/hooks'
 import { saveProgress, markFinished, restartBook, useAllProgress } from '../lib/progress'
 import { useReadingTimer } from '../lib/stats'
@@ -17,7 +17,7 @@ import MeaningPanel from '../components/MeaningPanel'
 import ReaderDrawer from '../components/ReaderDrawer'
 import Modal from '../components/Modal'
 
-const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2]
+const SPEEDS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2]
 const SLEEP_OFF = { mode: 'off' }
 const isNarrow = () => window.matchMedia('(max-width: 640px)').matches // phones: panels cover the page
 
@@ -148,6 +148,10 @@ export default function Reader() {
   useEffect(() => {
     narrator.setRate(settings.rate)
   }, [settings.rate, narrator])
+
+  useEffect(() => {
+    narrator.setPause(pauseMsOf(settings))
+  }, [settings.pauses, narrator]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => () => narrator.stop(), [narrator])
 
@@ -658,6 +662,16 @@ export default function Reader() {
               <span>Voice</span>
               <VoicePicker sample={!playing} />
             </div>
+            <label className="field">
+              <span>Pause after each sentence</span>
+              <select value={settings.pauses || 'short'} onChange={(e) => setSettings({ pauses: e.target.value })}>
+                {PAUSES.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.label}
+                  </option>
+                ))}
+              </select>
+            </label>
             <label className="field">
               <span>Translate tapped words into</span>
               <select value={meaningLangOf(settings)} onChange={(e) => setSettings({ meaningLang: e.target.value })}>

@@ -5,6 +5,7 @@ const KEY = 'shruti-settings'
 const DEFAULTS = {
   voiceURI: '', // '' = browser default English voice
   rate: 1,
+  pauses: 'short', // silence after each sentence: 'off' | 'short' | 'long'
   meaningLang: 'off', // translation for tapped words: 'off' | 'gu' | 'hi'
   autoNextPage: true,
   dailyGoal: 15, // minutes
@@ -65,3 +66,11 @@ export function useSettings() {
     () => current,
   )
 }
+
+// Pause after each sentence while reading aloud (ms); paragraphs get twice as long
+export const PAUSES = [
+  { id: 'off', label: 'No pauses', ms: 0 },
+  { id: 'short', label: 'Short pauses', ms: 350 },
+  { id: 'long', label: 'Long pauses', ms: 900 },
+]
+export const pauseMsOf = (s) => (PAUSES.find((p) => p.id === s.pauses) || PAUSES[1]).ms
