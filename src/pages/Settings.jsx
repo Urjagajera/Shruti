@@ -1,10 +1,10 @@
-import { Volume2, Download } from 'lucide-react'
+import { Download } from 'lucide-react'
 import ThemePicker from '../components/ThemePicker'
 import SampleBooksButton from '../components/SampleBooksButton'
 import DeviceLibrary from '../components/DeviceLibrary'
 import OnlineCopy from '../components/OnlineCopy'
 import { useSettings, setSettings, PAUSES } from '../settings'
-import { findVoice, synthSupported } from '../lib/speech'
+import { synthSupported } from '../lib/speech'
 import VoicePicker from '../components/VoicePicker'
 import { MEANING_LANGS, meaningLangOf } from '../lib/meaning'
 import { useInstallPrompt } from '../lib/install'
@@ -12,16 +12,6 @@ import { useInstallPrompt } from '../lib/install'
 export default function Settings() {
   const settings = useSettings()
   const { available: canInstall, install } = useInstallPrompt()
-
-  function testVoice() {
-    speechSynthesis.cancel()
-    const u = new SpeechSynthesisUtterance('Hello! This is how I will read your books.')
-    const v = findVoice(settings.voiceURI)
-    if (v) u.voice = v
-    u.lang = v?.lang || 'en-US'
-    u.rate = settings.rate
-    speechSynthesis.speak(u)
-  }
 
   return (
     <main className="page narrow">
@@ -47,7 +37,7 @@ export default function Settings() {
         <div className="field">
           <span>Voice</span>
           <VoicePicker />
-          <small className="muted">The 2 female and 2 male voices that sound most natural on this device. Tap one to hear it.</small>
+          <small className="muted">2 female and 2 male voices. Tap one to hear it.</small>
         </div>
         <label className="field">
           <span>Speed: {settings.rate}×</span>
@@ -64,11 +54,6 @@ export default function Settings() {
           </select>
           <small className="muted">A moment of silence after each sentence (twice as long after a paragraph), so it is easier to follow.</small>
         </label>
-        <div>
-          <button className="btn" onClick={testVoice} disabled={!synthSupported}>
-            <Volume2 size={18} /> Test voice
-          </button>
-        </div>
         <label className="check">
           <input type="checkbox" checked={settings.autoNextPage} onChange={(e) => setSettings({ autoNextPage: e.target.checked })} />
           Turn to the next page automatically

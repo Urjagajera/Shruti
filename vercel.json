@@ -1,4 +1,4 @@
 {
   "rewrites": [{ "source": "/((?!api/).*)", "destination": "/index.html" }],
-  "functions": { "api/ocr.js": { "maxDuration": 60 } }
+  "functions": { "api/ocr.js": { "maxDuration": 60 }, "api/tts.js": { "maxDuration": 60 } }
 }

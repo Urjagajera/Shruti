@@ -15,7 +15,7 @@ Shruti is an installable web app (PWA): open it in a browser, add it to your Hom
 - [Using Shruti on an iPad or phone](#using-shruti-on-an-ipad-or-phone)
 - [Where your data lives](#where-your-data-lives)
 - [Online copy (Neon PostgreSQL)](#online-copy-neon-postgresql)
-- [Exact text from photos (Gemini)](#exact-text-from-photos-gemini)
+- [Exact text from photos (Gemini)](#exact-text-from-photos-and-natural-voices-gemini)
 - [Deploying to Vercel](#deploying-to-vercel)
 - [Environment variables](#environment-variables)
 - [Tech stack](#tech-stack)
@@ -29,7 +29,7 @@ Shruti is an installable web app (PWA): open it in a browser, add it to your Hom
 ## Features
 
 ### Make books
-- **Books from photos**: take photos or pick several from the gallery, then crop each to the page. The text is read exactly by Google Gemini when it is set up ([see below](#exact-text-from-photos-gemini)); offline or without it, a reader built into the browser (Tesseract) is used.
+- **Books from photos**: take photos or pick several from the gallery, then crop each to the page. The text is read exactly by Google Gemini when it is set up ([see below](#exact-text-from-photos-and-natural-voices-gemini)); offline or without it, a reader built into the browser (Tesseract) is used.
 - **Books from PDFs**: choose a PDF and pick which pages to add (for example 1 to 40); every PDF page becomes a book page with its picture. Text inside the PDF is copied exactly; scanned PDFs are read like photos.
 - **Fix and arrange**: edit any page's text next to its photo, type pages by hand, reorder or delete pages.
 - **Chapters**: mark the page where a chapter starts; jump between chapters from Contents.
@@ -40,6 +40,7 @@ Shruti is an installable web app (PWA): open it in a browser, add it to your Hom
 
 ### Read and listen
 - **Read along**: the voice reads the page while each word is highlighted. Play, pause, speed 0.5× to 2×, choice of voice, automatic page turning.
+- **Natural voices**: with the Gemini key set up, books are read by human-sounding voices (2 female, 2 male) instead of the device's robotic one. Listened pages are saved on the device; offline, or if Google is busy, the device voice takes over.
 - **Tap a word** to see its English meaning, an optional Gujarati (ગુજરાતી) or Hindi (हिन्दी) translation, save it, or start reading from it.
 - **Text size**: A− / A+ and a slider (14–36px), saved per book.
 - **Bookmarks, highlights and notes**: select text to highlight it or add a note.
@@ -140,7 +141,7 @@ iPad / PC (browser, IndexedDB) ──►  /api/*  (Vercel functions)  ──► 
 
 ---
 
-## Exact text from photos (Gemini)
+## Exact text from photos and natural voices (Gemini)
 
 The reader built into the browser (Tesseract) is fine for clean, flat scans but makes mistakes on real photos: curved pages, small print, shadows. For exact text, Shruti can send each cropped page photo to **Google Gemini**, which reads it word for word.
 
@@ -151,6 +152,7 @@ That's all: **Add pages** now says "Reading the page exactly…". Shruti uses th
 
 - Offline, without a key, or if Google is busy, Shruti uses the in-browser reader instead and asks you to check the text.
 - The free tier has daily limits that are far more than a book's worth of pages; if you go past them, the in-browser reader takes over until the next day.
+- The same key also gives the **natural reading voices** (`api/tts.js`): the text being read is sent to Google and the voice comes back as audio. Each passage is saved on the device, so a page you have heard before plays instantly, free and offline.
 - **Privacy:** page photos are sent to Google to be read. On the free tier Google may use what is sent to improve its products, so don't photograph pages with private information.
 - The key stays on the server (`api/ocr.js`); the browser never sees it.
 
@@ -180,6 +182,7 @@ Copy `.env.example` to `.env` for local development; on Vercel, add them under *
 | `DATABASE_URL` | Server only (`api/`): Neon PostgreSQL connection string | Online copy |
 | `GEMINI_API_KEY` | Server only (`api/ocr.js`): free Google AI Studio key | Exact text from photos |
 | `GEMINI_MODEL` | Server only, optional | A specific Gemini model (default: newest Flash) |
+| `GEMINI_TTS_MODEL` | Server only, optional | A specific Gemini speech model for the natural voices |
 
 > Variables starting with `VITE_` are built into the website and visible to anyone. **Never put the database URL or the Gemini key in a `VITE_` variable.** They are read only by the functions in `api/`, never by the browser.
 

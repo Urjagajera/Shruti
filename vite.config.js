@@ -28,7 +28,7 @@ export default defineConfig(({ mode }) => {
   // Server-only secrets for the dev API (Vercel provides these itself in production).
   // They are NOT exposed to the browser: only VITE_* variables are.
   const env = loadEnv(mode, process.cwd(), '')
-  for (const key of ['DATABASE_URL', 'GEMINI_API_KEY', 'GEMINI_MODEL']) if (env[key] && !process.env[key]) process.env[key] = env[key]
+  for (const key of ['DATABASE_URL', 'GEMINI_API_KEY', 'GEMINI_MODEL', 'GEMINI_TTS_MODEL']) if (env[key] && !process.env[key]) process.env[key] = env[key]
 
   return {
   plugins: [

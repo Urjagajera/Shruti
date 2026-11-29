@@ -6,8 +6,9 @@ import {
 } from 'lucide-react'
 import { db, listPages, listMarks, addMark, deleteMark, addStats, updatePage } from '../db'
 import { pageHeadings, withHeading, chapterAt, contentsOf, startsChapter } from '../lib/headings'
-import { Narrator, tokenize, useVoices, findVoice, synthSupported } from '../lib/speech'
+import { Narrator, tokenize, useVoices, findVoice, narratorVoice, effectiveVoiceId, synthSupported } from '../lib/speech'
 import VoicePicker from '../components/VoicePicker'
+import { naturalReady, naturalKnown, onNaturalChange, isNaturalId } from '../lib/natural'
 import { useSettings, getSettings, setSettings, changeTextSize, TEXT_SIZE_MIN, TEXT_SIZE_MAX, PAUSES, pauseMsOf } from '../settings'
 import { usePageImage } from '../lib/hooks'
 import { saveProgress, markFinished, restartBook, useAllProgress } from '../lib/progress'
@@ -52,6 +53,15 @@ export default function Reader() {
 
   const [playing, setPlaying] = useState(false)
   const [wordIndex, setWordIndex] = useState(-1)
+  const [voiceStatus, setVoiceStatus] = useState(null) // 'Preparing the natural voice…' etc.
+  const [naturalOn, setNaturalOn] = useState(naturalKnown())
+  useEffect(() => {
+    naturalReady().then(setNaturalOn)
+    return onNaturalChange(setNaturalOn)
+  }, [])
+  // natural voice by default when the site has it; a natural choice falls back to the
+  // device voice on sites without it
+  const useVoiceId = effectiveVoiceId(settings.voiceURI, naturalOn)
   const [panel, setPanel] = useState(null) // word meaning: { word, index }
   const [drawer, setDrawer] = useState(null) // 'contents' | 'search' | 'notes'
   const [showOptions, setShowOptions] = useState(false)
@@ -103,6 +113,11 @@ export default function Reader() {
     () =>
       new Narrator({
         onWord: setWordIndex,
+        onStatus: setVoiceStatus,
+        nextText: () => {
+          const { pageIndex: pi, pages: ps } = navRef.current
+          return getSettings().autoNextPage ? ps?.[pi + 1]?.text : null
+        },
         onPlayingChange: setPlaying,
         onEnd: () => {
           const { pageIndex: pi, total: t, pages: ps } = navRef.current
@@ -142,8 +157,8 @@ export default function Reader() {
   }, [id, pageIndex, page])
 
   useEffect(() => {
-    narrator.setVoice(findVoice(settings.voiceURI))
-  }, [settings.voiceURI, voices.length, narrator])
+    narrator.setVoice(isNaturalId(useVoiceId) ? narratorVoice(useVoiceId) : findVoice(useVoiceId))
+  }, [useVoiceId, voices.length, narrator])
 
   useEffect(() => {
     narrator.setRate(settings.rate)
@@ -519,7 +534,8 @@ export default function Reader() {
             )}
           </div>
         )}
-        {synthSupported && playing && <div className="start-hint">Tap any word to jump there</div>}
+        {synthSupported && playing && <div className="start-hint">{voiceStatus || 'Tap any word to jump there'}</div>}
+        {synthSupported && !playing && voiceStatus && <div className="start-hint">{voiceStatus}</div>}
         <div className="player-controls">
           <div className="player-side">
             <button
