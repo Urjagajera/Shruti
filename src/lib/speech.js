@@ -132,6 +132,40 @@ export function useVoices() {
 
 // End of a sentence: . ! ? … (optionally followed by a closing quote or bracket)
 const SENTENCE_END = /[.!?…]["'”’)\]]*$/
+// Short forms that end in a dot but don't end the sentence
+const NOT_AN_END = /^(mr|mrs|ms|dr|st|prof|sr|jr|vs|i\.e|e\.g|no|vol|ch|fig|p|pp|mt)\.$/i
+// A "word" that is only punctuation (a stray dot, the dots of ". . .")
+const ONLY_PUNCT = /^[^\p{L}\p{N}]+$/u
+const endsSentence = (w) => SENTENCE_END.test(w) && !NOT_AN_END.test(w.replace(/^["'“‘(]+/, ''))
+
+// Text as a device voice should hear it. Device voices read lone punctuation out loud
+// ("full stop", "dot dot dot"), so spaced dots become a comma-pause and stray marks are
+// moved onto the word before. The length never changes, so word positions still match.
+export function speakable(text) {
+  return text
+    .replace(/\n/g, ' ')
+    .replace(/(?:\s*\.){3,}|…/g, (m) => ',' + ' '.repeat(m.length - 1)) // ". . ." / "..." / "…"
+    .replace(/(?:\s*\.){2}(?=\s|$)/g, (m) => '.' + ' '.repeat(m.length - 1))
+    .replace(/([\p{L}\p{N}"'”’)])(\s+)([.,;:!?]+)(?=\s|$)/gu, (_, a, sp, p) => a + p + sp) // "word ." → "word. "
+    .replace(/^\s*[^\p{L}\p{N}\s]+(?=\s|$)/u, (m) => ' '.repeat(m.length)) // starts with lone marks
+}
+
+// Text for the natural (Gemini) voice: the same clean-up, lengths may change
+// (it reads an ellipsis well, so ". . ." becomes "…" rather than a comma)
+export function speakableNatural(text) {
+  return text
+    .split(/\n\s*\n/)
+    .map((para) =>
+      para
+        .replace(/\s+/g, ' ')
+        .replace(/(?:\s*\.){3,}/g, '…')
+        .replace(/([\p{L}\p{N}"'”’)…])\s+([.,;:!?]+)(?=\s|$)/gu, '$1$2') // "word ." → "word."
+        .replace(/^\s*[^\p{L}\p{N}\s"'“‘(]+\s*/u, '') // stray marks at the start
+        .trim(),
+    )
+    .filter(Boolean)
+    .join('\n\n')
+}
 // Passages are made of whole sentences, up to about this many characters (at 1×).
 // Long enough to sound natural, short enough that Chrome doesn't cut a voice off.
 const PASSAGE_CHARS = 230
@@ -260,15 +294,17 @@ export class Narrator {
       const w = this.words[i]
       const next = this.words[i + 1]
       i++
-      if (SENTENCE_END.test(w.text)) break
+      if (endsSentence(w.text) && !(next && ONLY_PUNCT.test(next.text))) break
       if (next && /\n\s*\n/.test(this.text.slice(w.end, next.start))) break
     }
+    // never leave stray marks (". . .") to start the next sentence on their own
+    while (i < this.words.length && ONLY_PUNCT.test(this.words[i].text) && !/\n\s*\n/.test(this.text.slice(this.words[i - 1].end, this.words[i].start))) i++
     return i
   }
 
   // A passage: as many whole sentences as fit in about PASSAGE_CHARS, so the voice
   // reads with natural sentence flow. A very long sentence is split at a comma.
-  passageEnd(from, limit = this.voice && !this.voice.localService && !this.voice.natural ? 200 : PASSAGE_CHARS) {
+  passageEnd(from, limit = this.voice && !this.voice.localService && !this.voice.natural ? 200 : PASSAGE_CHARS, acrossParagraphs = false) {
     // (online browser voices stop after ~15 s, hence the shorter passages for them)
     const startChar = this.words[from].start
     let end = this.sentenceEnd(from)
@@ -289,7 +325,7 @@ export class Narrator {
     // add following sentences while they fit and the paragraph continues
     while (end < this.words.length) {
       const gap = this.text.slice(this.words[end - 1].end, this.words[end].start)
-      if (/\n\s*\n/.test(gap)) break
+      if (/\n\s*\n/.test(gap) && !acrossParagraphs) break
       const next = this.sentenceEnd(end)
       if (this.words[next - 1].end - startChar > limit) break
       end = next
@@ -336,8 +372,9 @@ export class Narrator {
   speakNatural(from, session) {
     const passages = []
     for (let i = from; i < this.words.length; ) {
-      // a short first passage so the voice starts quickly; longer ones are fetched while it speaks
-      const to = this.passageEnd(i, passages.length ? 600 : 160)
+      // Google's free plan allows only a few voice requests a day, so passages are long
+      // (a page is 1–2 requests); the first is a little shorter so the voice starts sooner
+      const to = this.passageEnd(i, passages.length ? 950 : 750, true)
       passages.push([i, to])
       i = to
     }
@@ -346,7 +383,7 @@ export class Narrator {
     const get = (k) => {
       if (!audioOf.has(k)) {
         const [a, b] = passages[k]
-        const text = this.text.slice(this.words[a].start, this.words[b - 1].end).replace(/\s+/g, ' ')
+        const text = speakableNatural(this.text.slice(this.words[a].start, this.words[b - 1].end))
         const p = fetchSpeech(text, this.voice.name)
         p.catch(() => {}) // handled where it is awaited
         audioOf.set(k, p)
@@ -373,8 +410,7 @@ export class Narrator {
       }
       const [a, b] = passages[k]
       get(k)
-      if (k + 1 < passages.length) get(k + 1)
-      if (k + 2 < passages.length) get(k + 2)
+      if (k + 1 < passages.length) get(k + 1) // one ahead: enough to flow, without wasting requests
       // last passage of the page: prepare the start of the next page, so there is no wait
       if (k === passages.length - 1) this.prepareNext()
       let blob
@@ -388,8 +424,10 @@ export class Narrator {
           a,
           err.code === 'offline'
             ? 'Offline: using the device voice.'
-            : err.code === 'busy' || err.code === 429
-              ? 'The natural voice is busy right now: using the device voice.'
+            : err.code === 'limit'
+              ? 'The natural voice has used up today’s free limit: using the device voice.'
+              : err.code === 'busy' || err.code === 429
+                ? 'The natural voice is busy right now: using the device voice.'
               : 'The natural voice is not available: using the device voice.',
         )
       }
@@ -443,8 +481,8 @@ export class Narrator {
     n.voice = this.voice
     n.load(text)
     if (!n.words.length) return
-    const to = n.passageEnd(0, 160)
-    fetchSpeech(n.text.slice(n.words[0].start, n.words[to - 1].end).replace(/\s+/g, ' '), this.voice.name).catch(() => {})
+    const to = n.passageEnd(0, 750, true)
+    fetchSpeech(speakableNatural(n.text.slice(n.words[0].start, n.words[to - 1].end)), this.voice.name).catch(() => {})
   }
 
   // Highlight the word being spoken, from how far the audio has played
@@ -455,6 +493,7 @@ export class Narrator {
     for (let i = from; i < to; i++) {
       marks.push(total)
       total += weight(this.words[i])
+      if (i + 1 < to && /\n\s*\n/.test(this.text.slice(this.words[i].end, this.words[i + 1].start))) total += 1.2 // paragraph pause
     }
     const tick = () => {
       if (session !== this.session || !this.audio) return
@@ -481,6 +520,11 @@ export class Narrator {
     const p = this.passageEnd(from)
     if (p < to) to = p
     const last = to >= this.words.length
+    // nothing to say (only stray marks): go straight on, without a pause
+    if (!last && !/[\p{L}\p{N}]/u.test(this.text.slice(this.words[from].start, this.words[to - 1].end))) {
+      this.index = to
+      return this.speakSentence(to, session)
+    }
     const u = this.makeUtterance(from, to, session, last, () => {
       const paragraph = /\n\s*\n/.test(this.text.slice(this.words[to - 1].end, this.words[to].start))
       const slow = this.rate < 1 ? Math.min(2, 1 / this.rate) : 1
@@ -495,7 +539,7 @@ export class Narrator {
 
   makeUtterance(from, to, session, last, next) {
     const base = this.words[from].start
-    const u = new SpeechSynthesisUtterance(this.text.slice(base, this.words[to - 1].end).replace(/\n/g, ' ')) // same length, so word positions still match
+    const u = new SpeechSynthesisUtterance(speakable(this.text.slice(base, this.words[to - 1].end))) // same length, so word positions still match
     u.rate = this.rate
     if (this.voice) {
       u.voice = this.voice

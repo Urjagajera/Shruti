@@ -47,7 +47,7 @@ export default async function handler(req, res) {
   try {
     const { text, voice } = await readJson(req)
     if (typeof text !== 'string' || !text.trim()) return send(res, 400, { error: 'no-text' })
-    if (text.length > 2000) return send(res, 413, { error: 'too-long' })
+    if (text.length > 1600) return send(res, 413, { error: 'too-long' }) // audio must stay under Vercel's 4.5 MB
     const voiceName = VOICES.includes(voice) ? voice : VOICES[0]
     // Only the book's text is sent: these speech models read any instructions out loud too.
     // (Speed is changed by the player.)
@@ -101,7 +101,8 @@ export default async function handler(req, res) {
       res.setHeader('X-Shruti-Model', model)
       return res.end(audio)
     }
-    return send(res, lastStatus === 429 ? 429 : 503, { error: 'busy', status: lastStatus })
+    // 429 = the free plan's daily limit for every speech model
+    return send(res, lastStatus === 429 ? 429 : 503, { error: lastStatus === 429 ? 'limit' : 'busy', status: lastStatus })
   } catch (err) {
     console.error('[shruti tts]', err)
     return send(res, 500, { error: 'server-error', message: err.message })
