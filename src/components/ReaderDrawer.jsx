@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
-import { X, List, Search, Bookmark, Heading } from 'lucide-react'
+import { X, List, Search, Bookmark, Heading, Heading2 } from 'lucide-react'
+import { contentsOf } from '../lib/headings'
 import MarksList from './MarksList'
 
 const TABS = [
@@ -34,17 +35,20 @@ export default function ReaderDrawer({ tab, onTab, onClose, pages, marks, pageIn
 }
 
 function Contents({ pages, pageIndex, onJump }) {
-  const chapters = pages.map((p, i) => ({ i, title: p.chapterTitle })).filter((c) => c.title)
-  const currentChapter = chapters.filter((c) => c.i <= pageIndex).pop()
+  const chapters = contentsOf(pages)
+  const currentChapter = chapters.filter((c) => c.i <= pageIndex && c.level === 'chapter').pop()
 
   return (
     <div className="stack">
       {chapters.length > 0 ? (
         <ul className="toc">
           {chapters.map((c) => (
-            <li key={c.i}>
-              <button className={'toc-item' + (currentChapter?.i === c.i ? ' active' : '')} onClick={() => onJump(c.i)}>
-                <Heading size={16} />
+            <li key={`${c.i}-${c.id || 'page'}`} className={c.level === 'heading' ? 'toc-sub' : ''}>
+              <button
+                className={'toc-item' + (currentChapter === c ? ' active' : '')}
+                onClick={() => onJump(c.i, c.start != null ? { start: c.start, end: c.end } : null)}
+              >
+                {c.level === 'heading' ? <Heading2 size={15} /> : <Heading size={16} />}
                 <span>{c.title}</span>
                 <small className="muted">p. {c.i + 1}</small>
               </button>
@@ -52,7 +56,7 @@ function Contents({ pages, pageIndex, onJump }) {
           ))}
         </ul>
       ) : (
-        <p className="muted small">No chapters yet. On the book page, use the heading button on a page to start a chapter there.</p>
+        <p className="muted small">No chapters yet. While reading, select a chapter's title on the page and tap Chapter (or Heading for a smaller heading).</p>
       )}
       <div>
         <h3>All pages</h3>

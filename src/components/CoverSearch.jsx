@@ -16,8 +16,10 @@ export default function CoverSearch({ title, author, onPick, onClose }) {
     if (!t.trim()) return setState((s) => ({ ...s, results: null, error: 'Type the book title first.' }))
     setState({ loading: true, results: null, error: null, picking: null })
     try {
-      const results = await searchCovers(t, a)
-      setState({ loading: false, results, error: results.length ? null : 'No covers found. Try a shorter title or remove the author.', picking: null })
+      let results = await searchCovers(t, a)
+      // nothing with that author (a typo, another spelling)? try the title alone
+      if (!results.length && a?.trim()) results = await searchCovers(t, '')
+      setState({ loading: false, results, error: results.length ? null : 'No covers found. Try a shorter title.', picking: null })
     } catch (err) {
       setState({ loading: false, results: null, error: navigator.onLine ? err.message : 'You are offline. Connect to the internet to find covers.', picking: null })
     }

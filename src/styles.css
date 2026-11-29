@@ -1094,3 +1094,10 @@ a.cat-tag:hover { background: color-mix(in srgb, var(--cat) 20%, transparent); }
 }
 .start-hint strong { color: var(--text); }
 .start-hint .link-btn { display: inline-flex; align-items: center; gap: 4px; font-size: 0.85rem; padding: 2px 4px; }
+
+/* ---------- chapters and headings inside a page ---------- */
+.page-text .pg-heading { display: block; font-weight: 600; line-height: 1.35; }
+.page-text .pg-heading.chapter { text-align: center; font-size: 1.4em; margin: 1.2em 0 1em; }
+.page-text .pg-heading.chapter:first-child { margin-top: 0; }
+.page-text .pg-heading.heading { font-size: 1.15em; margin: 1em 0 0.5em; }
+.toc li.toc-sub .toc-item { padding-left: 28px; font-size: 0.95em; }

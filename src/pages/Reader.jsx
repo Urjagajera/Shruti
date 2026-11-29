@@ -2,9 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useParams, useSearchParams, useNavigate } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import {
-  ArrowLeft, List, Search, Bookmark, BookmarkCheck, Type, Play, Pause, SkipBack, SkipForward, Moon, Highlighter, StickyNote, X, CheckCheck, RotateCcw,
+  ArrowLeft, List, Search, Bookmark, BookmarkCheck, Type, Play, Pause, SkipBack, SkipForward, Moon, Highlighter, StickyNote, X, CheckCheck, RotateCcw, Heading, Heading2,
 } from 'lucide-react'
-import { db, listPages, listMarks, addMark, deleteMark, addStats } from '../db'
+import { db, listPages, listMarks, addMark, deleteMark, addStats, updatePage } from '../db'
+import { pageHeadings, withHeading, chapterAt, contentsOf, startsChapter } from '../lib/headings'
 import { Narrator, tokenize, useVoices, findVoice, synthSupported } from '../lib/speech'
 import VoicePicker from '../components/VoicePicker'
 import { useSettings, getSettings, setSettings, changeTextSize, TEXT_SIZE_MIN, TEXT_SIZE_MAX } from '../settings'
@@ -108,7 +109,7 @@ export default function Reader() {
           countPage(pi)
           const s = sleepRef.current
           const next = ps?.[pi + 1]
-          const stopHere = s.mode === 'page' || (s.mode === 'chapter' && (!next || next.chapterTitle))
+          const stopHere = s.mode === 'page' || (s.mode === 'chapter' && (!next || startsChapter(next)))
           if (stopHere) setSleep(SLEEP_OFF)
           // listened all the way through the last page: the book is finished
           if (pi === t - 1) markFinished(idRef.current, pi)
@@ -175,21 +176,50 @@ export default function Reader() {
     return set
   }, [pageMarks, words])
 
+  const headings = useMemo(() => pageHeadings(page), [page])
+
   const segments = useMemo(() => {
     const out = []
     let pos = 0
+    let group = null // words of the heading being built
+    let hi = 0
+    const word = (w, i) => (
+      <span key={i} data-i={i} className={noted.has(i) ? 'w noted' : 'w'}>
+        {w.text}
+      </span>
+    )
     words.forEach((w, i) => {
-      if (w.start > pos) out.push(text.slice(pos, w.start))
-      out.push(
-        <span key={i} data-i={i} className={noted.has(i) ? 'w noted' : 'w'}>
-          {w.text}
-        </span>,
-      )
+      while (hi < headings.length && headings[hi].end <= w.start) hi++
+      const h = headings[hi]
+      const inHeading = h && w.start >= h.start && w.end <= h.end
+      if (inHeading) {
+        if (!group || group.h !== h) {
+          // the heading is its own block: drop the line breaks just before it
+          if (w.start > pos) out.push(text.slice(pos, w.start).replace(/\s*\n\s*$/, ''))
+          group = { h, parts: [] }
+          out.push(group)
+        } else if (w.start > pos) group.parts.push(text.slice(pos, w.start))
+        group.parts.push(word(w, i))
+      } else {
+        let gap = w.start > pos ? text.slice(pos, w.start) : ''
+        if (group) gap = gap.replace(/^\s*\n\s*/, '') // and just after it
+        group = null
+        if (gap) out.push(gap)
+        out.push(word(w, i))
+      }
       pos = w.end
     })
     if (pos < text.length) out.push(text.slice(pos))
-    return out
-  }, [words, text, noted])
+    return out.map((o, k) =>
+      o && o.h ? (
+        <span key={'h' + o.h.id} className={`pg-heading ${o.h.level}`} role="heading" aria-level={o.h.level === 'chapter' ? 2 : 3}>
+          {o.parts}
+        </span>
+      ) : (
+        o
+      ),
+    )
+  }, [words, text, noted, headings])
 
   // Move the spoken-word highlight without re-rendering every word
   useEffect(() => {
@@ -248,6 +278,15 @@ export default function Reader() {
     const start = words[s.a].start
     const end = words[s.b].end
     return { start, end, quote: text.slice(start, end) }
+  }
+
+  // Mark the selected words as a chapter or a heading (or remove one)
+  async function markHeading(level) {
+    const r = selectionRange()
+    if (!r) return
+    document.getSelection()?.removeAllRanges()
+    setSelection(null)
+    await updatePage(page.id, { headings: withHeading(page, { start: r.start, end: r.end, level }) })
   }
 
   async function highlightSelection(withNote) {
@@ -341,11 +380,8 @@ export default function Reader() {
     )
   }
 
-  const chapter = pages
-    .slice(0, pageIndex + 1)
-    .reverse()
-    .find((p) => p.chapterTitle)?.chapterTitle
-  const hasChapters = pages.some((p) => p.chapterTitle)
+  const chapter = chapterAt(pages, pageIndex)
+  const hasChapters = contentsOf(pages).some((c) => c.level === 'chapter')
   const sleepLeft = sleep.mode === 'time' ? Math.max(0, Math.ceil((sleep.endsAt - now) / 60000)) : null
 
   return (
@@ -417,6 +453,24 @@ export default function Reader() {
             <button onClick={() => highlightSelection(true)}>
               <StickyNote size={18} /> Add note
             </button>
+            {(() => {
+              const r = selectionRange()
+              const over = r && headings.some((h) => h.start < r.end && h.end > r.start)
+              return over ? (
+                <button onClick={() => markHeading(null)}>
+                  <X size={18} /> Not a heading
+                </button>
+              ) : (
+                <>
+                  <button onClick={() => markHeading('chapter')} title="Start a new chapter here">
+                    <Heading size={18} /> Chapter
+                  </button>
+                  <button onClick={() => markHeading('heading')} title="A heading inside the chapter">
+                    <Heading2 size={18} /> Heading
+                  </button>
+                </>
+              )
+            })()}
           </div>
         )}
 

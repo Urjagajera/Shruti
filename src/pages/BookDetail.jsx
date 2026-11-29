@@ -6,6 +6,7 @@ import { db, listPages, listMarks, updateBook, setBookCover, deleteBook, addPage
 import BookForm from '../components/BookForm'
 import Modal from '../components/Modal'
 import AddPages from '../components/AddPages'
+import { chapterCountOf } from '../lib/headings'
 import PageEditor from '../components/PageEditor'
 import MarksList from '../components/MarksList'
 import Cover from '../components/Cover'
@@ -38,7 +39,7 @@ export default function BookDetail() {
   const lastPos = Math.min(saved.page, Math.max(0, pages.length - 1))
   const finished = Boolean(saved.finished && pages.length)
   const progress = finished ? 1 : saved.at && pages.length ? lastPos / pages.length : 0
-  const chapterCount = pages.filter((p) => p.chapterTitle).length
+  const chapterCount = chapterCountOf(pages)
   const read = (i) => navigate(`/book/${id}/read?page=${i}`)
 
   return (
@@ -133,7 +134,7 @@ export default function BookDetail() {
       {tab === 'pages' && (
         <section className="card">
           <div className="row between">
-            <p className="muted small">Tap a page to read it. Use the heading button to start a chapter.</p>
+            <p className="muted small">Tap a page to read it. Use the heading button to start a chapter on a page, or select a title while reading and tap Chapter.</p>
             <div className="row wrap">
               <button className="btn" onClick={() => setModal('new-text')}>
                 <Type size={18} /> Type a page

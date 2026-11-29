@@ -1,3 +1,4 @@
+import { chapterCountOf } from './headings'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, listBooks } from '../db'
 import { useAllProgress } from './progress'
@@ -13,7 +14,8 @@ export function useBooks() {
     for (const p of pages) {
       if (p.deleted) continue
       counts[p.bookId] = (counts[p.bookId] || 0) + 1
-      if (p.chapterTitle) chapters[p.bookId] = (chapters[p.bookId] || 0) + 1
+      const n = chapterCountOf([p])
+      if (n) chapters[p.bookId] = (chapters[p.bookId] || 0) + n
     }
     return books.map((b) => ({ ...b, pageCount: counts[b.id] || 0, chapterCount: chapters[b.id] || 0 }))
   }, [])

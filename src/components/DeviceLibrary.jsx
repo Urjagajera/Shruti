@@ -49,8 +49,7 @@ export default function DeviceLibrary() {
       <h2>Your library on this device</h2>
       <p className="muted small">
         Shruti keeps your books, photos, notes, words and progress in this browser. They stay when you close the app, restart or go
-        offline. To use the same library on another device (for example your PC and your iPad), make a backup here and restore it
-        there.
+        offline. The online copy above keeps your devices in step by itself; a backup file is an extra copy you keep yourself.
       </p>
 
       {info && (
