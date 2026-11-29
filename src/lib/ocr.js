@@ -134,7 +134,8 @@ export async function exactReaderReady() {
   if (exactAvailable === null) {
     try {
       const r = await fetch('/api/health', { cache: 'no-store' })
-      exactAvailable = r.ok && Boolean((await r.json()).ocr)
+      if (!r.ok) return false // server hiccup: ask again next time
+      exactAvailable = Boolean((await r.json()).ocr)
     } catch {
       return false // try again next time
     }

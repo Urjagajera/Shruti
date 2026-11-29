@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Camera, Images, Crop, X } from 'lucide-react'
+import { Camera, Images, Crop, X, FileText } from 'lucide-react'
 import { addPage, uid } from '../db'
 import { prepareImage, previewUrl, isFullQuad } from '../lib/image'
 import { recognize, recognizeExact, exactReaderReady } from '../lib/ocr'
@@ -11,6 +11,8 @@ export default function AddPages({ bookId, onDone }) {
   const [busy, setBusy] = useState(false)
   const [cropQueue, setCropQueue] = useState([]) // ids still to crop, in order
   const [exact, setExact] = useState(null) // is the exact (online) reader available?
+  const [pdf, setPdf] = useState(null) // { file, doc, pages, from, to, status, label, progress }
+  const pdfRef = useRef()
   const galleryRef = useRef()
   const cameraRef = useRef()
   const itemsRef = useRef(items)
@@ -21,6 +23,83 @@ export default function AddPages({ bookId, onDone }) {
   }, [])
 
   useEffect(() => () => itemsRef.current.forEach((it) => it.thumb && URL.revokeObjectURL(it.thumb)), [])
+
+  // close the PDF when leaving
+  const pdfCloseRef = useRef(null)
+  pdfCloseRef.current = pdf?.close
+  useEffect(() => () => pdfCloseRef.current?.(), [])
+
+  async function pickPdf(file) {
+    if (!file) return
+    pdf?.close?.()
+    setPdf({ file, status: 'opening', label: 'Opening the PDF…' })
+    try {
+      const { openPdf } = await import('../lib/pdf')
+      const { doc, pages, close } = await openPdf(file)
+      setPdf({ file, doc, pages, close, from: 1, to: pages, status: 'ready' })
+    } catch (err) {
+      console.error(err)
+      setPdf({ file, status: 'error', label: err?.name === 'PasswordException' ? 'This PDF is locked with a password. Unlock it first.' : 'Could not open this PDF.' })
+    }
+  }
+
+  // Read one image of a page: exact reader online, otherwise the in-browser one
+  async function readImage(source, edit, onProgress) {
+    const { blob, ocrVersions, exactJpeg } = await prepareImage(source, edit)
+    if (await exactReaderReady()) {
+      onProgress({ label: 'Reading the page exactly…', progress: 0.5 })
+      try {
+        return { blob, ...(await recognizeExact(exactJpeg)), confidence: 100, exact: true }
+      } catch (err) {
+        console.warn('Exact reader failed, using the in-browser reader', err)
+      }
+    }
+    return { blob, ...(await recognize(ocrVersions, onProgress)) }
+  }
+
+  async function convertPdf() {
+    const { doc, from, to } = pdf
+    const first = Math.max(1, Math.min(from, to))
+    const last = Math.min(pdf.pages, Math.max(from, to))
+    const { renderPage, pageText } = await import('../lib/pdf')
+    setBusy(true)
+    let added = 0
+    let scanned = 0
+    let doubtful = 0
+    const total = last - first + 1
+    const say = (label, progress) => setPdf((p) => ({ ...p, status: 'working', label, progress }))
+    try {
+      for (let n = first; n <= last; n++) {
+        const step = `Page ${n - first + 1} of ${total}`
+        say(`${step}: drawing…`, (n - first) / total)
+        const picture = await renderPage(doc, n)
+        let text = await pageText(doc, n)
+        let imageBlob
+        if (text) {
+          // real text in the PDF: exact already, just keep a picture of the page
+          imageBlob = (await prepareImage(picture, {})).blob
+        } else {
+          scanned++
+          const r = await readImage(picture, {}, ({ label }) => say(`${step}: ${label}`, (n - first + 0.5) / total))
+          text = r.text
+          imageBlob = r.blob
+          if (!r.exact && r.confidence < 80) doubtful++
+        }
+        await addPage(bookId, { text, imageBlob })
+        added++
+      }
+      const notes = [scanned ? `${scanned} scanned ${scanned === 1 ? 'page was' : 'pages were'} read from the picture` : '', doubtful ? `please check ${doubtful} of them (tap ✎)` : '']
+        .filter(Boolean)
+        .join('; ')
+      setPdf((p) => ({ ...p, status: 'done', label: `Added ${added} ${added === 1 ? 'page' : 'pages'}${notes ? ` (${notes})` : ''}.`, progress: 1 }))
+      if (!doubtful) onDone?.(added)
+    } catch (err) {
+      console.error(err)
+      setPdf((p) => ({ ...p, status: 'error', label: `Stopped after ${added} ${added === 1 ? 'page' : 'pages'}: ${navigator.onLine ? 'could not read the next page.' : 'offline, and the text reader needs internet the first time.'}` }))
+    } finally {
+      setBusy(false)
+    }
+  }
 
   const patch = (id, fields) => setItems((list) => list.map((it) => (it.id === id ? { ...it, ...fields } : it)))
 
@@ -74,19 +153,9 @@ export default function AddPages({ bookId, onDone }) {
       if (it.status === 'done') continue
       try {
         patch(it.id, { status: 'working', label: 'Preparing photo…', progress: 0 })
-        const { blob, ocrVersions, exactJpeg } = await prepareImage(it.file, it.edit)
         // Best: the exact reader online. Otherwise (offline, not set up, busy) the in-browser reader.
-        let result = null
-        if (await exactReaderReady()) {
-          patch(it.id, { label: 'Reading the page exactly…', progress: 0.5 })
-          try {
-            result = { ...(await recognizeExact(exactJpeg)), confidence: 100, exact: true }
-          } catch (err) {
-            console.warn('Exact reader failed, using the in-browser reader', err)
-          }
-        }
-        result ||= await recognize(ocrVersions, ({ label, progress }) => patch(it.id, { label, progress }))
-        const { text, confidence } = result
+        const result = await readImage(it.file, it.edit, ({ label, progress }) => patch(it.id, { label, progress }))
+        const { text, confidence, blob } = result
         await addPage(bookId, { text, imageBlob: blob })
         // say how sure the reader was, so doubtful pages get checked
         const label = !text
@@ -137,6 +206,12 @@ export default function AddPages({ bookId, onDone }) {
           <strong>Choose photos</strong>
           <small className="muted">Pick several at once</small>
         </button>
+        <button className="pick-btn" onClick={() => pdfRef.current.click()} disabled={busy}>
+          <FileText size={28} strokeWidth={1.6} />
+          <strong>Choose PDF</strong>
+          <small className="muted">Every page becomes a page</small>
+        </button>
+        <input ref={pdfRef} type="file" accept="application/pdf,.pdf" hidden onChange={(e) => (pickPdf(e.target.files[0]), (e.target.value = ''))} />
         <input ref={cameraRef} type="file" accept="image/*" capture="environment" hidden onChange={(e) => (addFiles(e.target.files), (e.target.value = ''))} />
         <input ref={galleryRef} type="file" accept="image/*" multiple hidden onChange={(e) => (addFiles(e.target.files), (e.target.value = ''))} />
       </div>
@@ -144,9 +219,43 @@ export default function AddPages({ bookId, onDone }) {
       {exact === false && (
         <p className="muted small">
           {navigator.onLine
-            ? 'Using the basic text reader, so please check the text. The exact reader is not set up on this site yet (GEMINI_API_KEY).'
+            ? 'The exact reader is not available right now (is GEMINI_API_KEY set on the site?), so the basic reader is used: please check the text.'
             : 'Offline: using the basic text reader, so please check the text.'}
         </p>
+      )}
+
+      {pdf && (
+        <div className={`pdf-box ${pdf.status}`}>
+          <div className="pdf-head">
+            <FileText size={22} strokeWidth={1.6} />
+            <div className="upload-info">
+              <strong className="pdf-name">{pdf.file.name}</strong>
+              {pdf.pages && <span className="small muted">{pdf.pages} {pdf.pages === 1 ? 'page' : 'pages'}</span>}
+            </div>
+            {!busy && (
+              <button className="icon-btn" title="Remove" aria-label="Remove PDF" onClick={() => (pdf.close?.(), setPdf(null))}>
+                <X size={18} />
+              </button>
+            )}
+          </div>
+          {pdf.status === 'ready' && pdf.pages > 1 && (
+            <div className="pdf-range">
+              <span>Pages</span>
+              <input type="number" min="1" max={pdf.pages} value={pdf.from} aria-label="First page"
+                onChange={(e) => setPdf((p) => ({ ...p, from: Math.max(1, Math.min(p.pages, Number(e.target.value) || 1)) }))} />
+              <span>to</span>
+              <input type="number" min="1" max={pdf.pages} value={pdf.to} aria-label="Last page"
+                onChange={(e) => setPdf((p) => ({ ...p, to: Math.max(1, Math.min(p.pages, Number(e.target.value) || 1)) }))} />
+            </div>
+          )}
+          {pdf.label && <span className="small">{pdf.label}</span>}
+          {pdf.status === 'working' && <progress value={pdf.progress || 0} max="1" />}
+          {pdf.status === 'ready' && (
+            <button className="btn primary" onClick={convertPdf} disabled={busy}>
+              {`Add ${Math.abs(pdf.to - pdf.from) + 1} ${pdf.to === pdf.from ? 'page' : 'pages'} from the PDF`}
+            </button>
+          )}
+        </div>
       )}
 
       {items.length > 0 && (

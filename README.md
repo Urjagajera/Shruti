@@ -30,6 +30,7 @@ Shruti is an installable web app (PWA): open it in a browser, add it to your Hom
 
 ### Make books
 - **Books from photos**: take photos or pick several from the gallery, then crop each to the page. The text is read exactly by Google Gemini when it is set up ([see below](#exact-text-from-photos-gemini)); offline or without it, a reader built into the browser (Tesseract) is used.
+- **Books from PDFs**: choose a PDF and pick which pages to add (for example 1 to 40); every PDF page becomes a book page with its picture. Text inside the PDF is copied exactly; scanned PDFs are read like photos.
 - **Fix and arrange**: edit any page's text next to its photo, type pages by hand, reorder or delete pages.
 - **Chapters**: mark the page where a chapter starts; jump between chapters from Contents.
 - **Covers**: upload your own cover photo, **find a real cover online** (Open Library), or use a drawn cover in a colour of your choice.

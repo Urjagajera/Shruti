@@ -1070,3 +1070,19 @@ a.cat-tag:hover { background: color-mix(in srgb, var(--cat) 20%, transparent); }
 .voice-card small { font-size: 12px; }
 .voice-card:hover { border-color: var(--accent); }
 .voice-card.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+
+/* ---------- PDF import ---------- */
+.pick-grid:has(> .pick-btn:nth-of-type(3)) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 520px) {
+  .pick-grid:has(> .pick-btn:nth-of-type(3)) { grid-template-columns: 1fr 1fr; }
+  .pick-grid > .pick-btn:nth-of-type(3) { grid-column: 1 / -1; }
+}
+.pdf-box { display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); }
+.pdf-box.done { border-color: var(--success); }
+.pdf-box.error .small { color: var(--danger); }
+.pdf-head { display: flex; align-items: center; gap: 10px; }
+.pdf-head .upload-info { flex: 1; min-width: 0; }
+.pdf-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
+.pdf-range { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.pdf-range input { width: 5.5em; padding: 8px 10px; border: 1px solid var(--border-strong); border-radius: 10px; background: var(--surface); color: var(--text); font: inherit; }
+.pdf-box progress { width: 100%; }

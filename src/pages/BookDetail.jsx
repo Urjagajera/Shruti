@@ -139,7 +139,7 @@ export default function BookDetail() {
                 <Type size={18} /> Type a page
               </button>
               <button className="btn primary" onClick={() => setModal('add')}>
-                <Camera size={18} /> Add from photos
+                <Camera size={18} /> Add from photos or PDF
               </button>
             </div>
           </div>
@@ -191,7 +191,7 @@ export default function BookDetail() {
         </Modal>
       )}
       {modal === 'add' && (
-        <Modal title="Add pages from photos" onClose={() => setModal(null)} wide>
+        <Modal title="Add pages from photos or a PDF" onClose={() => setModal(null)} wide>
           <AddPages bookId={id} onDone={() => setModal(null)} />
         </Modal>
       )}

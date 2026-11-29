@@ -53,7 +53,8 @@ export default defineConfig(({ mode }) => {
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,png,ico}'],
+        globPatterns: ['**/*.{js,mjs,css,html,svg,png,ico}'],
+        maximumFileSizeToCacheInBytes: 5 * 1024 * 1024, // the PDF reader's worker is large
         navigateFallback: '/index.html',
         navigateFallbackDenylist: [/^\/api\//], // the API must always reach the server
         runtimeCaching: [
