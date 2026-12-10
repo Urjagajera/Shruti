@@ -400,7 +400,7 @@ export default function Reader() {
   }
 
   const chapter = chapterAt(pages, pageIndex)
-  const hasChapters = contentsOf(pages).some((c) => c.level === 'chapter')
+  const hasChapters = contentsOf(pages).length > 0
   const sleepLeft = sleep.mode === 'time' ? Math.max(0, Math.ceil((sleep.endsAt - now) / 60000)) : null
 
   return (
@@ -481,11 +481,11 @@ export default function Reader() {
                 </button>
               ) : (
                 <>
-                  <button onClick={() => markHeading('chapter')} title="Start a new chapter here">
-                    <Heading size={18} /> Chapter
+                  <button onClick={() => markHeading('heading')} title="Mark as a subtopic (like a chapter)">
+                    <Heading2 size={18} /> Subtopic
                   </button>
-                  <button onClick={() => markHeading('heading')} title="A heading inside the chapter">
-                    <Heading2 size={18} /> Heading
+                  <button onClick={() => markHeading('chapter')} title="Mark as a main topic (like Part 1)">
+                    <Heading size={18} /> Main topic
                   </button>
                 </>
               )
@@ -571,7 +571,7 @@ export default function Reader() {
                 </button>
                 {hasChapters && (
                   <button role="menuitem" className={sleep.mode === 'chapter' ? 'active' : ''} onClick={() => (setSleep({ mode: 'chapter' }), setSleepMenu(false))}>
-                    End of chapter
+                    End of this topic
                   </button>
                 )}
                 {sleep.mode !== 'off' && (

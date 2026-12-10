@@ -29,6 +29,8 @@ export default defineConfig(({ mode }) => {
   // They are NOT exposed to the browser: only VITE_* variables are.
   const env = loadEnv(mode, process.cwd(), '')
   for (const key of ['DATABASE_URL', 'GEMINI_API_KEY', 'GEMINI_MODEL', 'GEMINI_TTS_MODEL']) if (env[key] && !process.env[key]) process.env[key] = env[key]
+  // SHRUTI_OFFLINE_TEST=1: run without the online library, so tests can't reach real books
+  if (process.env.SHRUTI_OFFLINE_TEST) delete process.env.DATABASE_URL
 
   return {
   plugins: [

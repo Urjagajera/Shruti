@@ -6,7 +6,8 @@ import { db, listPages, listMarks, updateBook, setBookCover, deleteBook, addPage
 import BookForm from '../components/BookForm'
 import Modal from '../components/Modal'
 import AddPages from '../components/AddPages'
-import { chapterCountOf } from '../lib/headings'
+import { chapterCountOf, levelChange } from '../lib/headings'
+import BookOutline from '../components/BookOutline'
 import PageEditor from '../components/PageEditor'
 import MarksList from '../components/MarksList'
 import Cover from '../components/Cover'
@@ -24,6 +25,7 @@ export default function BookDetail() {
   const [tab, setTab] = useState('pages')
   const [modal, setModal] = useState(null) // 'look' | 'add' | 'new-text' | {edit} | {chapter}
   const [chapterDraft, setChapterDraft] = useState('')
+  const [levelDraft, setLevelDraft] = useState('sub')
 
   if (book === undefined || pages === undefined || marks === undefined) return null
   if (!book || book.deleted) {
@@ -41,6 +43,27 @@ export default function BookDetail() {
   const progress = finished ? 1 : saved.at && pages.length ? lastPos / pages.length : 0
   const chapterCount = chapterCountOf(pages)
   const read = (i) => navigate(`/book/${id}/read?page=${i}`)
+  const openTopic = (p) => {
+    setChapterDraft(p.chapterTitle || '')
+    setLevelDraft(p.chapterLevel === 'main' ? 'main' : 'sub')
+    setModal({ chapter: p })
+  }
+  const pageRow = (p, i, showTopic) => (
+    <PageRow
+      key={p.id}
+      page={p}
+      index={i}
+      showTopic={showTopic}
+      isFirst={i === 0}
+      isLast={i === pages.length - 1}
+      onRead={() => read(i)}
+      onEdit={() => setModal({ edit: p })}
+      onChapter={() => openTopic(p)}
+      onUp={() => movePage(id, p.id, -1)}
+      onDown={() => movePage(id, p.id, 1)}
+      onDelete={() => confirm(`Delete page ${i + 1}? This cannot be undone.`) && deletePage(p.id)}
+    />
+  )
 
   return (
     <main className="page">
@@ -71,7 +94,7 @@ export default function BookDetail() {
             </span>
             {chapterCount > 0 && (
               <span className="chip">
-                <Heading size={14} /> {chapterCount} {chapterCount === 1 ? 'chapter' : 'chapters'}
+                <Heading size={14} /> {chapterCount} {chapterCount === 1 ? 'topic' : 'topics'}
               </span>
             )}
             {marks.length > 0 && (
@@ -134,7 +157,7 @@ export default function BookDetail() {
       {tab === 'pages' && (
         <section className="card">
           <div className="row between">
-            <p className="muted small">Tap a page to read it. Use the heading button to start a chapter on a page, or select a title while reading and tap Chapter.</p>
+            <p className="muted small">Tap a page to read it. Use the heading button on a page to start a topic there (or select a title while reading). Topics are subtopics until you make them main topics.</p>
             <div className="row wrap">
               <button className="btn" onClick={() => setModal('new-text')}>
                 <Type size={18} /> Type a page
@@ -149,26 +172,25 @@ export default function BookDetail() {
               <p>No pages yet. Add photos of the book's pages to begin.</p>
             </div>
           )}
-          <ol className="page-list">
-            {pages.map((p, i) => (
-              <PageRow
-                key={p.id}
-                page={p}
-                index={i}
-                isFirst={i === 0}
-                isLast={i === pages.length - 1}
-                onRead={() => read(i)}
-                onEdit={() => setModal({ edit: p })}
-                onChapter={() => {
-                  setChapterDraft(p.chapterTitle || '')
-                  setModal({ chapter: p })
-                }}
-                onUp={() => movePage(id, p.id, -1)}
-                onDown={() => movePage(id, p.id, 1)}
-                onDelete={() => confirm(`Delete page ${i + 1}?`) && deletePage(p.id)}
-              />
-            ))}
-          </ol>
+          {chapterCount > 0 ? (
+            <BookOutline
+              bookId={id}
+              pages={pages}
+              currentPage={lastPos}
+              onRead={read}
+              renderPage={(i) => pageRow(pages[i], i, false)}
+              onLevel={(topic, level) => {
+                const page = pages.find((p) => p.id === topic.pageId)
+                if (page) updatePage(page.id, levelChange(page, topic, level))
+              }}
+              onRename={(topic) => {
+                const page = pages.find((p) => p.id === topic.pageId)
+                if (page) openTopic(page)
+              }}
+            />
+          ) : (
+            <ol className="page-list">{pages.map((p, i) => pageRow(p, i, true))}</ol>
+          )}
         </section>
       )}
 
@@ -220,31 +242,43 @@ export default function BookDetail() {
         </Modal>
       )}
       {modal?.chapter && (
-        <Modal title="Chapter" onClose={() => setModal(null)}>
+        <Modal title="Topic" onClose={() => setModal(null)}>
           <form
             className="stack"
             onSubmit={async (e) => {
               e.preventDefault()
-              await updatePage(modal.chapter.id, { chapterTitle: chapterDraft.trim() })
+              await updatePage(modal.chapter.id, { chapterTitle: chapterDraft.trim(), chapterLevel: levelDraft === 'main' ? 'main' : '' })
               setModal(null)
             }}
           >
             <label className="field">
-              <span>Chapter that starts on this page</span>
+              <span>Topic that starts on this page</span>
               <input value={chapterDraft} onChange={(e) => setChapterDraft(e.target.value)} placeholder="e.g. Chapter 1: The Journey" autoFocus />
-              <small className="muted">Leave empty if no chapter starts here.</small>
+              <small className="muted">Leave empty if no topic starts here.</small>
             </label>
+            <div className="field">
+              <span>Kind</span>
+              <div className="seg" role="radiogroup" aria-label="Kind of topic">
+                <button type="button" role="radio" aria-checked={levelDraft === 'sub'} className={'seg-btn' + (levelDraft === 'sub' ? ' active' : '')} onClick={() => setLevelDraft('sub')}>
+                  Subtopic
+                </button>
+                <button type="button" role="radio" aria-checked={levelDraft === 'main'} className={'seg-btn' + (levelDraft === 'main' ? ' active' : '')} onClick={() => setLevelDraft('main')}>
+                  Main topic
+                </button>
+              </div>
+              <small className="muted">A main topic (like “Part 1”) holds the subtopics that follow it (like its chapters).</small>
+            </div>
             <div className="row end">
               {modal.chapter.chapterTitle && (
                 <button
                   type="button"
                   className="btn ghost danger"
                   onClick={async () => {
-                    await updatePage(modal.chapter.id, { chapterTitle: '' })
+                    await updatePage(modal.chapter.id, { chapterTitle: '', chapterLevel: '' })
                     setModal(null)
                   }}
                 >
-                  Remove chapter
+                  Remove topic
                 </button>
               )}
               <button className="btn primary">Save</button>
@@ -256,12 +290,12 @@ export default function BookDetail() {
   )
 }
 
-function PageRow({ page, index, isFirst, isLast, onRead, onEdit, onChapter, onUp, onDown, onDelete }) {
+function PageRow({ page, index, showTopic = true, isFirst, isLast, onRead, onEdit, onChapter, onUp, onDown, onDelete }) {
   const img = usePageImage(page)
   const preview = page.text ? page.text.slice(0, 160) + (page.text.length > 160 ? '…' : '') : 'No text yet. Use Edit to type it.'
   return (
     <>
-      {page.chapterTitle && (
+      {showTopic && page.chapterTitle && (
         <li className="chapter-row">
           <Heading size={16} /> {page.chapterTitle}
         </li>
@@ -278,7 +312,7 @@ function PageRow({ page, index, isFirst, isLast, onRead, onEdit, onChapter, onUp
           <button className="icon-btn sm" onClick={onEdit} title="Edit text" aria-label="Edit text">
             <Pencil size={17} />
           </button>
-          <button className={'icon-btn sm' + (page.chapterTitle ? ' active' : '')} onClick={onChapter} title="Chapter" aria-label="Set chapter">
+          <button className={'icon-btn sm' + (page.chapterTitle ? ' active' : '')} onClick={onChapter} title="Topic" aria-label="Set topic">
             <Heading size={17} />
           </button>
           <button className="icon-btn sm" onClick={onUp} disabled={isFirst} title="Move up" aria-label="Move up">

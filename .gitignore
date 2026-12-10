@@ -10,3 +10,6 @@ dev-dist
 
 # local OCR test harness
 .ocr-test/
+
+# local backups of the library (personal data)
+backups/

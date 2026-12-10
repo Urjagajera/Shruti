@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
-import { X, List, Search, Bookmark, Heading, Heading2 } from 'lucide-react'
-import { contentsOf } from '../lib/headings'
+import { X, List, Search, Bookmark, Heading, Heading2, ChevronRight } from 'lucide-react'
+import { outlineOf } from '../lib/headings'
 import MarksList from './MarksList'
 
 const TABS = [
@@ -35,41 +35,72 @@ export default function ReaderDrawer({ tab, onTab, onClose, pages, marks, pageIn
 }
 
 function Contents({ pages, pageIndex, onJump }) {
-  const chapters = contentsOf(pages)
-  const currentChapter = chapters.filter((c) => c.i <= pageIndex && c.level === 'chapter').pop()
+  const nodes = useMemo(() => outlineOf(pages), [pages])
+  // the main topic being read is open; others open with a tap
+  const [open, setOpen] = useState(() => new Set(nodes.filter((n) => pageIndex >= n.from && pageIndex < n.to).map((n) => n.key)))
+  const [showPages, setShowPages] = useState(false)
+  const toggle = (key) =>
+    setOpen((o) => {
+      const s = new Set(o)
+      s.has(key) ? s.delete(key) : s.add(key)
+      return s
+    })
+  const jumpTo = (n) => onJump(n.from, n.topic?.start != null ? { start: n.topic.start, end: n.topic.end } : null)
+  const isHere = (n) => pageIndex >= n.from && pageIndex < n.to
 
   return (
     <div className="stack">
-      {chapters.length > 0 ? (
+      {nodes.length > 0 ? (
         <ul className="toc">
-          {chapters.map((c) => (
-            <li key={`${c.i}-${c.id || 'page'}`} className={c.level === 'heading' ? 'toc-sub' : ''}>
-              <button
-                className={'toc-item' + (currentChapter === c ? ' active' : '')}
-                onClick={() => onJump(c.i, c.start != null ? { start: c.start, end: c.end } : null)}
-              >
-                {c.level === 'heading' ? <Heading2 size={15} /> : <Heading size={16} />}
-                <span>{c.title}</span>
-                <small className="muted">p. {c.i + 1}</small>
-              </button>
+          {nodes.map((n) => (
+            <li key={n.key} className={n.children.length ? 'toc-group' : n.kind === 'sub' ? 'toc-sub' : ''}>
+              <div className="row" style={{ gap: 2 }}>
+                {n.children.length > 0 && (
+                  <button className="icon-btn sm" onClick={() => toggle(n.key)} aria-expanded={open.has(n.key)} aria-label={`${open.has(n.key) ? 'Close' : 'Open'} ${n.title}`}>
+                    <ChevronRight size={16} style={{ transform: open.has(n.key) ? 'rotate(90deg)' : 'none', transition: 'transform .15s' }} />
+                  </button>
+                )}
+                <button className={'toc-item' + (isHere(n) && !n.children.some(isHere) ? ' active' : '')} onClick={() => jumpTo(n)} style={{ flex: 1 }}>
+                  {n.kind === 'main' ? <Heading size={16} /> : <Heading2 size={15} />}
+                  <span>{n.title}</span>
+                  <small className="muted">p. {n.from + 1}</small>
+                </button>
+              </div>
+              {n.children.length > 0 && open.has(n.key) && (
+                <ul className="toc-children">
+                  {n.children.map((c) => (
+                    <li key={c.key}>
+                      <button className={'toc-item' + (isHere(c) ? ' active' : '')} onClick={() => jumpTo(c)}>
+                        <Heading2 size={15} />
+                        <span>{c.title}</span>
+                        <small className="muted">p. {c.from + 1}</small>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </li>
           ))}
         </ul>
       ) : (
-        <p className="muted small">No chapters yet. While reading, select a chapter's title on the page and tap Chapter (or Heading for a smaller heading).</p>
+        <p className="muted small">No topics yet. While reading, select a title on the page and tap Subtopic (or Main topic for a part that holds several chapters).</p>
       )}
       <div>
-        <h3>All pages</h3>
-        <ul className="toc">
-          {pages.map((p, i) => (
-            <li key={p.id}>
-              <button className={'toc-item' + (i === pageIndex ? ' active' : '')} onClick={() => onJump(i)}>
-                <span className="toc-num">{i + 1}</span>
-                <span className="toc-snippet">{p.text.slice(0, 60) || 'Empty page'}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
+        <button className="btn sm ghost" onClick={() => setShowPages((v) => !v)} aria-expanded={showPages}>
+          <ChevronRight size={16} style={{ transform: showPages ? 'rotate(90deg)' : 'none', transition: 'transform .15s' }} /> All pages ({pages.length})
+        </button>
+        {showPages && (
+          <ul className="toc">
+            {pages.map((p, i) => (
+              <li key={p.id}>
+                <button className={'toc-item' + (i === pageIndex ? ' active' : '')} onClick={() => onJump(i)}>
+                  <span className="toc-num">{i + 1}</span>
+                  <span className="toc-snippet">{(p.text || '').slice(0, 60) || 'Empty page'}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
     </div>
   )
