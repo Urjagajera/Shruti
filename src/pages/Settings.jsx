@@ -1,4 +1,6 @@
-import { Download } from 'lucide-react'
+import { Download, LogOut } from 'lucide-react'
+import { activeUser } from '../lib/account'
+import { signOut } from '../lib/auth'
 import ThemePicker from '../components/ThemePicker'
 import SampleBooksButton from '../components/SampleBooksButton'
 import DeviceLibrary from '../components/DeviceLibrary'
@@ -27,6 +29,7 @@ export default function Settings() {
         <ThemePicker />
       </section>
 
+      {activeUser && <Account />}
       <OnlineCopy />
 
       <DeviceLibrary />
@@ -115,5 +118,22 @@ export default function Settings() {
         </section>
       )}
     </main>
+  )
+}
+
+function Account() {
+  return (
+    <section className="card stack">
+      <h2>Account</h2>
+      <p>
+        Signed in as <strong>{activeUser.email}</strong>
+      </p>
+      <p className="muted small">Your books are private to your account. Sign in with the same email on another device to read them there.</p>
+      <div>
+        <button className="btn" onClick={() => confirm('Sign out of Shruti on this device? Your books stay safe in your account.') && signOut()}>
+          <LogOut size={18} /> Sign out
+        </button>
+      </div>
+    </section>
   )
 }

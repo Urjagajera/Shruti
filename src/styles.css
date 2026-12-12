@@ -1128,3 +1128,16 @@ a.cat-tag:hover { background: color-mix(in srgb, var(--cat) 20%, transparent); }
 }
 .toc .toc-group > .toc-item { font-weight: 600; }
 .toc .toc-children { list-style: none; margin: 2px 0 6px; padding: 0 0 0 18px; }
+
+/* ---------- sign in ---------- */
+.auth-screen { min-height: 100dvh; display: grid; place-items: center; padding: 24px 16px; background: var(--bg); }
+.auth-card { width: min(420px, 100%); padding: 28px 24px; }
+.auth-brand { display: flex; align-items: center; gap: 10px; justify-content: center; margin-bottom: 4px; }
+.auth-brand h1 { font-size: 1.6rem; margin: 0; }
+.auth-card h2 { font-size: 1.2rem; margin: 0; }
+.auth-links { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.pass-wrap { position: relative; display: flex; align-items: center; }
+.pass-wrap input { flex: 1; padding-right: 44px; }
+.pass-wrap .icon-btn { position: absolute; right: 4px; }
+.code-input { font-size: 1.4rem; letter-spacing: 0.4em; text-align: center; font-variant-numeric: tabular-nums; }
+.auth-note { background: var(--primary-soft); border-radius: 10px; padding: 10px 12px; margin: 0; }

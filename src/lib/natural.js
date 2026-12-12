@@ -2,6 +2,8 @@
 // Spoken passages are kept on the device (Cache Storage), so listening again is instant,
 // free and works offline.
 
+import { authHeaders } from './auth'
+
 // 2 female + 2 male. `fallback` is the gender of the device voice used when offline.
 export const NATURAL_VOICES = [
   { id: 'gemini:Kore', name: 'Kore', gender: 'female', note: 'Calm, clear' },
@@ -75,7 +77,7 @@ export async function fetchSpeech(text, voiceName) {
   if (!navigator.onLine) throw Object.assign(new Error('offline'), { code: 'offline' })
   const res = await fetch('/api/tts', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...(await authHeaders()) },
     body: JSON.stringify({ text, voice: voiceName }),
     cache: 'no-store',
     signal: AbortSignal.timeout(65000),

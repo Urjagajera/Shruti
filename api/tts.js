@@ -10,7 +10,7 @@
 // Note: the text being read is sent to Google. On the free tier Google may use it to
 // improve its products.
 
-import { send, readJson } from './_lib.js'
+import { send, readJson, requireUser } from './_lib.js'
 
 const API = 'https://generativelanguage.googleapis.com/v1beta'
 const MODELS = ['gemini-3.8-flash-tts', 'gemini-3.8-flash-lite-tts', 'gemini-2.5-flash-preview-tts']
@@ -44,6 +44,7 @@ export default async function handler(req, res) {
   const key = process.env.GEMINI_API_KEY
   if (!key) return send(res, 503, { error: 'not-configured' })
   if (req.method !== 'POST') return send(res, 405, { error: 'method' })
+  if (!(await requireUser(req, res))) return // with login on: signed-in users only
   try {
     const { text, voice } = await readJson(req)
     if (typeof text !== 'string' || !text.trim()) return send(res, 400, { error: 'no-text' })

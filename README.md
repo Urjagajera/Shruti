@@ -15,6 +15,7 @@ Shruti is an installable web app (PWA): open it in a browser, add it to your Hom
 - [Using Shruti on an iPad or phone](#using-shruti-on-an-ipad-or-phone)
 - [Where your data lives](#where-your-data-lives)
 - [Online copy (Neon PostgreSQL)](#online-copy-neon-postgresql)
+- [Accounts and login (Neon Auth)](#accounts-and-login-neon-auth)
 - [Exact text from photos (Gemini)](#exact-text-from-photos-and-natural-voices-gemini)
 - [Deploying to Vercel](#deploying-to-vercel)
 - [Environment variables](#environment-variables)
@@ -96,7 +97,7 @@ Opening it from the Home Screen matters on Apple devices: Safari deletes a websi
 
 ## Where your data lives
 
-There is **no login and no account**: the app opens straight into your library. Each device keeps its library in the browser's storage (IndexedDB): books, page photos, covers, notes, saved words, reading progress and settings. It stays across restarts and works offline. Optionally, an [online copy](#online-copy-neon-postgresql) in your own Neon database keeps devices in sync.
+With [login](#accounts-and-login-neon-auth) switched on, everyone signs in with email and password and sees only their own books; without it the app opens straight into one shared library. Each device keeps its library in the browser's storage (IndexedDB): books, page photos, covers, notes, saved words, reading progress and settings. It stays across restarts and works offline. Optionally, an [online copy](#online-copy-neon-postgresql) in your own Neon database keeps devices in sync.
 
 - **Protected storage**: Shruti asks the browser to keep its data permanently. Browsers grant this to installed apps (see above). Settings shows whether it is protected and how much space the library uses.
 - **Backup and restore**: Settings → *Your library on this device*:
@@ -109,9 +110,9 @@ There is **no login and no account**: the app opens straight into your library. 
 
 ## Online copy (Neon PostgreSQL)
 
-Keeps your library in your own PostgreSQL database as well, so it is backed up automatically and every device (e.g. PC and iPad) shares the same books, photos, notes, words and reading progress. There is no login and no passcode: it switches on by itself on every device when the site has a database.
+Keeps your library in your own PostgreSQL database as well, so it is backed up automatically and every device (e.g. PC and iPad) shares the same books, photos, notes, words and reading progress. It switches on by itself on every device when the site has a database.
 
-> **Important:** with no login or passcode, **anyone who can open your site can read and change the library**. Keep the Vercel address private and share it only with people you trust.
+> **Important:** without [login](#accounts-and-login-neon-auth), **anyone who can open your site can read and change the library**. Switch login on before sharing the address.
 
 **How it works**
 
@@ -138,6 +139,29 @@ iPad / PC (browser, IndexedDB) ──►  /api/*  (Vercel functions)  ──► 
 | `GET` / `POST /api/blob` | Download / upload a page photo or cover |
 
 `npm run dev` serves these endpoints too (via a small Vite plugin), so no Vercel CLI is needed locally.
+
+---
+
+## Accounts and login (Neon Auth)
+
+People sign up with **email and password** and confirm their email with a **6-digit code**; a forgotten password is reset with a code by email. Login runs on [Neon Auth](https://neon.com/docs/auth/overview) in the same Neon project as the online copy: free for up to 60,000 users a month. Anyone with the site address can create an account, and **each account only ever sees its own books**.
+
+**Switching it on**
+
+1. **Neon console → your project → Auth → Enable Auth.**
+2. In the Auth settings, turn on **Sign-up with Email** and **Verify at Sign-up**.
+3. Under **Domains**, add your site's exact address, e.g. `https://your-app.vercel.app` (no slash at the end). Localhost is allowed already for testing.
+4. Copy the **Base URL**.
+5. In Vercel → **Settings → Environment Variables**, add:
+   - `VITE_NEON_AUTH_URL` = the Base URL
+   - `OWNER_EMAIL` = the email that should receive the books saved before login existed
+6. **Redeploy.** Every device now shows the sign-in screen.
+
+**What happens to the library from before login:** the first time the `OWNER_EMAIL` account signs in (after confirming the email), every book, page, photo, note, word and reading position saved before becomes that account's. No other account can get them. On a device that already had the library, it is copied into the account's library on that device (the old copy is kept, never deleted), so photos don't download again.
+
+**How books are kept apart:** every row in the database has an owner. The app sends the signed-in user's token with each request; the server checks it against Neon Auth's published keys and only reads or writes that user's rows. Gemini features (text from photos, natural voices) are for signed-in users only, so strangers can't use up your free key. On a shared iPad, each account has its own library on the device.
+
+**Emails** come from Neon's built-in sender (`auth@mail.myneon.app`), which Neon says is rate-limited and meant for getting started. To send from your own address later: Neon console → Auth → settings → **Custom SMTP provider**.
 
 ---
 
@@ -180,6 +204,8 @@ Copy `.env.example` to `.env` for local development; on Vercel, add them under *
 | Variable | Used by | Needed for |
 |---|---|---|
 | `DATABASE_URL` | Server only (`api/`): Neon PostgreSQL connection string | Online copy |
+| `VITE_NEON_AUTH_URL` | Website and server: Neon Auth Base URL (not a secret) | Login |
+| `OWNER_EMAIL` | Server only: the account that receives the books saved before login | Login |
 | `GEMINI_API_KEY` | Server only (`api/ocr.js`): free Google AI Studio key | Exact text from photos |
 | `GEMINI_MODEL` | Server only, optional | A specific Gemini model (default: newest Flash) |
 | `GEMINI_TTS_MODEL` | Server only, optional | A specific Gemini speech model for the natural voices |

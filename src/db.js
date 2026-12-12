@@ -1,8 +1,10 @@
 import Dexie from 'dexie'
+import { dbName } from './lib/account'
 
 // Local-first storage. Everything lives in IndexedDB so books work offline;
 // rows marked dirty=1 are sent to the online copy by cloud/online.js (if connected).
-export const db = new Dexie('shruti')
+// one database per signed-in account ('shruti' when login is off)
+export const db = new Dexie(dbName)
 
 db.version(1).stores({
   books: 'id, updatedAt, dirty',

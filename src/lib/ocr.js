@@ -1,4 +1,5 @@
 import { createWorker } from 'tesseract.js'
+import { authHeaders } from './auth'
 import { rotateCanvas, scaleCanvas } from './image'
 
 // Text recognition with Tesseract (runs in the browser). One shared worker; jobs run in turn.
@@ -155,7 +156,7 @@ const toBase64 = (blob) =>
 export async function recognizeExact(jpeg) {
   const res = await fetch('/api/ocr', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...(await authHeaders()) },
     body: JSON.stringify({ image: await toBase64(jpeg) }),
     cache: 'no-store',
     signal: AbortSignal.timeout(65000), // the server gives up at about 55 s

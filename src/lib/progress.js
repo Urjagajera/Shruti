@@ -1,7 +1,8 @@
 import { useSyncExternalStore } from 'react'
+import { userKey } from './account'
 
 // Where the reader left off in each book, and when it was last opened.
-const KEY = 'shruti-progress'
+const KEY = userKey('shruti-progress') // per account
 const listeners = new Set()
 let cache = load()
 

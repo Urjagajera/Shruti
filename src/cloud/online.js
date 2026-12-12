@@ -1,6 +1,8 @@
 import { useSyncExternalStore } from 'react'
 import { db, onLocalChange, markAllDirty } from '../db'
 import { getAllProgress, replaceAllProgress } from '../lib/progress'
+import { userKey } from '../lib/account'
+import { authHeaders, onSignedOut } from '../lib/auth'
 
 // "Online copy": keeps this device's library in sync with Shruti's own API
 // (Vercel functions + Neon PostgreSQL). No login and no passcode: it switches on by
@@ -10,7 +12,7 @@ import { getAllProgress, replaceAllProgress } from '../lib/progress'
 // have dirty=1; they are sent up, then everything other devices changed comes down.
 // Page photos and covers travel separately via /api/blob.
 
-const KEY = 'shruti-online'
+const KEY = userKey('shruti-online') // per account
 const TABLES = ['books', 'pages', 'marks', 'vocab']
 const BLOB_FIELD = { books: 'coverBlob', pages: 'imageBlob' }
 // fields that stay on this device (images travel separately; the others are
@@ -66,7 +68,7 @@ class ApiError extends Error {
 async function api(path, { method = 'GET', body, raw = false } = {}) {
   const res = await fetch(`/api/${path}`, {
     method,
-    headers: body ? { 'Content-Type': 'application/json' } : {},
+    headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...(await authHeaders()) },
     body: body ? JSON.stringify(body) : undefined,
     cache: 'no-store',
   })
@@ -77,6 +79,7 @@ async function api(path, { method = 'GET', body, raw = false } = {}) {
     } catch {
       /* not JSON */
     }
+    if (res.status === 401) onSignedOut() // the login ran out: ask to sign in again
     throw new ApiError(res.status, info.error || 'http-' + res.status, info.message)
   }
   return raw ? res.blob() : res.json()
@@ -85,7 +88,9 @@ async function api(path, { method = 'GET', body, raw = false } = {}) {
 // Is the online copy set up on this site?
 export async function checkServer() {
   try {
-    return await api('health')
+    const res = await fetch('/api/health', { cache: 'no-store' })
+    if (!res.ok) throw new Error('http-' + res.status)
+    return await res.json()
   } catch {
     return { ok: false, configured: false, unreachable: true }
   }

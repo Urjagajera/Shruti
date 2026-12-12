@@ -9,11 +9,16 @@ import Words from './pages/Words'
 import Stats from './pages/Stats'
 import Settings from './pages/Settings'
 import { useApplyTheme } from './lib/theme'
+import AuthScreen from './components/AuthScreen'
+import { useAuthState } from './lib/auth'
+import { activeUser } from './lib/account'
 
-// No login: the app opens straight into the library.
+// With login on, people sign in first; then the app opens their own library.
 export default function App() {
   useApplyTheme()
   const location = useLocation()
+  const auth = useAuthState()
+  if (auth === 'out') return <AuthScreen expired={Boolean(activeUser)} />
 
   // The reader is full screen, without the app navigation
   if (/^\/book\/[^/]+\/read$/.test(location.pathname)) {

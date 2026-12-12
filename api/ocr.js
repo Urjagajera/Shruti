@@ -12,7 +12,7 @@
 // Note: page photos are sent to Google to be read. On the free tier Google may use
 // what is sent to improve its products, so don't send pages with private information.
 
-import { send, readJson } from './_lib.js'
+import { send, readJson, requireUser } from './_lib.js'
 
 const API = 'https://generativelanguage.googleapis.com/v1beta'
 
@@ -69,6 +69,7 @@ export default async function handler(req, res) {
   const key = process.env.GEMINI_API_KEY
   if (!key) return send(res, 503, { error: 'not-configured' })
   if (req.method !== 'POST') return send(res, 405, { error: 'method' })
+  if (!(await requireUser(req, res))) return // with login on: signed-in users only
   try {
     const { image } = await readJson(req)
     if (typeof image !== 'string' || image.length < 100) return send(res, 400, { error: 'no-image' })

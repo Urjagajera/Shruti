@@ -5,6 +5,8 @@ import App from './App'
 import { captureInstallPrompt } from './lib/install'
 import { protectStorage } from './lib/storage'
 import { startOnlineSync } from './cloud/online'
+import { authEnabled } from './lib/account'
+import { checkLogin, getAuthState } from './lib/auth'
 import { registerSW } from 'virtual:pwa-register'
 import './styles.css'
 
@@ -20,8 +22,10 @@ registerSW({
 captureInstallPrompt()
 // Ask the browser never to clear Shruti's saved books on its own
 protectStorage()
-// Keep the online copy (Neon) in sync; switches on by itself when the site has a database
-startOnlineSync()
+// Keep the online copy (Neon) in sync; switches on by itself when the site has a database.
+// With login on, only once someone is signed in (their own library).
+if (!authEnabled) startOnlineSync()
+else checkLogin().then(() => getAuthState() === 'in' && startOnlineSync())
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>

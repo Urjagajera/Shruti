@@ -4,10 +4,14 @@ import { Search, Cloud, CloudOff, RefreshCw, Sun, Moon } from 'lucide-react'
 import { useSettings, setSettings } from '../settings'
 import { useSystemDark, isDarkMode } from '../lib/theme'
 import { useOnlineStatus } from '../cloud/online'
+import { activeUser } from '../lib/account'
 
-// There are no accounts, so the reader is simply "Reader".
+// The signed-in person's name, taken from their email ("Reader" without login)
 export function useReaderName() {
-  return 'Reader'
+  const local = activeUser?.email?.split('@')[0]
+  if (!local) return 'Reader'
+  const word = local.split(/[._+-]/)[0]
+  return /[a-z]/i.test(word) ? word.charAt(0).toUpperCase() + word.slice(1) : 'Reader'
 }
 
 // Search on the left; the light/dark switch (phones) and sync status on the right.
