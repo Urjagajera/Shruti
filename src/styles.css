@@ -1141,3 +1141,27 @@ a.cat-tag:hover { background: color-mix(in srgb, var(--cat) 20%, transparent); }
 .pass-wrap .icon-btn { position: absolute; right: 4px; }
 .code-input { font-size: 1.4rem; letter-spacing: 0.4em; text-align: center; font-variant-numeric: tabular-nums; }
 .auth-note { background: var(--primary-soft); border-radius: 10px; padding: 10px 12px; margin: 0; }
+
+/* ---------- progress: best day and reading over time ---------- */
+.best-card { display: flex; align-items: center; gap: 16px; }
+.best-value { font-size: 2rem; line-height: 1.1; font-family: var(--font-book, inherit); }
+.period-card { display: flex; flex-direction: column; gap: 10px; margin-top: 16px; }
+.period-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.period-head h2 { margin: 0; font-size: 1.15rem; }
+.period-seg { flex-wrap: wrap; }
+.year-nav { display: flex; align-items: center; gap: 10px; align-self: center; }
+.bars-many { gap: 3px; }
+.bars-many .bar-track { border-radius: 4px; }
+.bars-many .bar { border-radius: 4px; }
+.bars-many .bar-label { font-size: 0.65rem; white-space: nowrap; overflow: visible; width: 0; display: flex; justify-content: center; position: relative; z-index: 2; }
+.bars-many .bar-col { overflow: visible; }
+.bars-many .bar-label, .bars-few .bar-label { min-height: 1.3em; line-height: 1.3em; }
+.bar.best { background: #d4a017; }
+.bar-col.future .bar-track { opacity: 0.35; }
+.period-summary { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; border-top: 1px solid var(--border); padding-top: 12px; }
+.period-summary > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.period-summary strong { font-size: 1.15rem; display: inline-flex; align-items: center; gap: 4px; }
+@media (max-width: 760px) {
+  .period-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .period-summary .period-best { grid-column: 1 / -1; }
+}

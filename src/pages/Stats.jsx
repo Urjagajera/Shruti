@@ -1,7 +1,8 @@
+import { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Flame, Clock, FileText, Trophy, Languages, BookOpen } from 'lucide-react'
+import { Flame, Clock, FileText, Trophy, Languages, BookOpen, Star, ChevronLeft, ChevronRight, CalendarDays } from 'lucide-react'
 import { db } from '../db'
-import { useStatsSummary } from '../lib/stats'
+import { useStatsSummary, periodSeries, PERIODS } from '../lib/stats'
 import { useSettings, setSettings } from '../settings'
 import { formatMinutes } from '../lib/hooks'
 import { useBooks } from '../lib/library'
@@ -14,10 +15,30 @@ export default function Stats() {
   const settings = useSettings()
   const books = useBooks()
   const vocab = useLiveQuery(async () => (await db.vocab.toArray()).filter((v) => !v.deleted), [])
+  const [period, setPeriod] = useState(() => {
+    try {
+      return localStorage.getItem('shruti-progress-period') || '7'
+    } catch {
+      return '7'
+    }
+  })
+  const [year, setYear] = useState(() => new Date().getFullYear())
+  const choose = (id) => {
+    setPeriod(id)
+    try {
+      localStorage.setItem('shruti-progress-period', id)
+    } catch {
+      /* not remembered */
+    }
+  }
 
   if (!stats || !books || !vocab) return null
   const todayMin = Math.floor(stats.today.seconds / 60)
-  const maxDay = Math.max(settings.dailyGoal * 60, ...stats.last7.map((d) => d.seconds))
+  const { bars, summary } = periodSeries(stats.byDay, period, year)
+  const goalSec = settings.dailyGoal * 60
+  const maxBar = Math.max(bars.some((b) => b.daily) ? goalSec : 60, ...bars.map((b) => b.seconds))
+  const thisYear = new Date().getFullYear()
+  const unit = period === 'year' ? 'month' : period === '60' || period === '90' ? 'week' : 'day'
   const finished = books.filter((b) => b.shelf === 'finished').length
 
   return (
@@ -54,24 +75,96 @@ export default function Stats() {
           </div>
         </div>
 
-        <div className="card week-card">
-          <p className="eyebrow">Last 7 days</p>
-          <div className="bars">
-            {stats.last7.map((d) => {
-              const date = new Date(d.day + 'T12:00')
-              const met = d.seconds >= settings.dailyGoal * 60
-              return (
-                <div key={d.day} className="bar-col" title={`${formatMinutes(d.seconds)} on ${date.toLocaleDateString()}`}>
-                  <span className="bar-val">{Math.round(d.seconds / 60) || ''}</span>
-                  <div className="bar-track">
-                    <div className={'bar' + (met ? ' met' : '')} style={{ height: `${(d.seconds / maxDay) * 100}%` }} />
-                  </div>
-                  <span className="bar-label">{date.toLocaleDateString(undefined, { weekday: 'narrow' })}</span>
-                </div>
-              )
-            })}
+        <div className="card best-card">
+          <span className="stat-icon gold">
+            <Star size={22} />
+          </span>
+          <div className="stack tight">
+            <p className="eyebrow">Best reading day</p>
+            {stats.bestDay ? (
+              <>
+                <strong className="best-value">{formatMinutes(stats.bestDay.seconds)}</strong>
+                <p className="muted small">
+                  on {longDate(stats.bestDay.day)}
+                  {stats.bestDay.pages ? ` · ${stats.bestDay.pages} ${stats.bestDay.pages === 1 ? 'page' : 'pages'}` : ''}
+                </p>
+              </>
+            ) : (
+              <p className="muted small">Read for a minute or more and your best day will show here.</p>
+            )}
           </div>
-          <p className="muted small">Minutes per day. Green bars met your goal.</p>
+        </div>
+      </section>
+
+      <section className="card period-card">
+        <div className="period-head">
+          <h2>Reading over time</h2>
+          <div className="seg period-seg" role="tablist" aria-label="Period">
+            {PERIODS.map((p) => (
+              <button key={p.id} role="tab" aria-selected={period === p.id} className={'seg-btn' + (period === p.id ? ' active' : '')} onClick={() => choose(p.id)}>
+                {p.label}
+              </button>
+            ))}
+          </div>
+        </div>
+        {period === 'year' && (
+          <div className="year-nav">
+            <button className="icon-btn sm" onClick={() => setYear((y) => y - 1)} disabled={year <= stats.firstYear} aria-label="Previous year">
+              <ChevronLeft size={18} />
+            </button>
+            <strong>{year}</strong>
+            <button className="icon-btn sm" onClick={() => setYear((y) => y + 1)} disabled={year >= thisYear} aria-label="Next year">
+              <ChevronRight size={18} />
+            </button>
+          </div>
+        )}
+
+        <div className={`bars bars-${bars.length > 20 ? 'many' : 'few'}`}>
+          {bars.map((b) => {
+            const met = b.daily && b.seconds >= goalSec
+            const best = summary.best && b.daily && b.key === summary.best.day
+            return (
+              <div key={b.key} className={'bar-col' + (b.future ? ' future' : '')} title={`${b.title}: ${formatMinutes(b.seconds)}${b.pages ? `, ${b.pages} pages` : ''}`}>
+                <span className="bar-val">{bars.length <= 14 && b.seconds >= 60 ? Math.round(b.seconds / 60) : ''}</span>
+                <div className="bar-track">
+                  <div className={'bar' + (met ? ' met' : '') + (best ? ' best' : '')} style={{ height: `${(b.seconds / maxBar) * 100}%` }} />
+                </div>
+                <span className="bar-label">{b.label}</span>
+              </div>
+            )
+          })}
+        </div>
+        <p className="muted small">
+          Minutes per {unit}.{bars.some((b) => b.daily) ? ' Green bars met your goal.' : ''}
+          {summary.best && bars.some((b) => b.daily) ? ' The gold bar is the best day.' : ''}
+        </p>
+
+        <div className="period-summary">
+          <div>
+            <strong>{formatMinutes(summary.seconds)}</strong>
+            <span className="muted small">total reading</span>
+          </div>
+          <div>
+            <strong>{summary.pages}</strong>
+            <span className="muted small">{summary.pages === 1 ? 'page' : 'pages'} finished</span>
+          </div>
+          <div>
+            <strong>
+              {summary.daysRead}
+              <span className="muted"> / {summary.daysInPeriod}</span>
+            </strong>
+            <span className="muted small">days read</span>
+          </div>
+          <div>
+            <strong>{summary.daysRead ? formatMinutes(summary.average) : '–'}</strong>
+            <span className="muted small">a day, when reading</span>
+          </div>
+          <div className="period-best">
+            <strong>
+              <CalendarDays size={16} /> {summary.best ? formatMinutes(summary.best.seconds) : '–'}
+            </strong>
+            <span className="muted small">{summary.best ? `best day: ${longDate(summary.best.day)}` : 'best day'}</span>
+          </div>
         </div>
       </section>
 
@@ -100,4 +193,11 @@ function Tile({ icon: Icon, tone, value, label }) {
       </div>
     </div>
   )
+}
+
+// "Wed, 3 Dec 2026" (the year only when it isn't this year)
+function longDate(key) {
+  const [y, m, d] = key.split('-').map(Number)
+  const date = new Date(y, m - 1, d)
+  return date.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', ...(y !== new Date().getFullYear() ? { year: 'numeric' } : {}) })
 }
