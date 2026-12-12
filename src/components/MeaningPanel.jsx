@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Volume2, X, Star, Play } from 'lucide-react'
-import { lookupWord, normalizeWord, MEANING_LANGS } from '../lib/meaning'
+import { lookupWord, normalizeWord, TRANSLATED, langName } from '../lib/meaning'
 import { findWord, saveWord, deleteWord, updateWord } from '../db'
 
 const firstDefinition = (data) => (data?.definitions?.[0] ? `(${data.definitions[0].partOfSpeech}) ${data.definitions[0].text}` : '')
@@ -12,7 +12,8 @@ export default function MeaningPanel({ word, lang, bookId, sentence, onClose, on
   const clean = normalizeWord(word)
   const [state, setState] = useState({ loading: true, data: null, error: null })
   const saved = useLiveQuery(() => (clean ? findWord(clean) : null), [clean])
-  const translating = lang === 'gu' || lang === 'hi'
+  const translating = TRANSLATED.includes(lang)
+  const shownLangs = lang === 'both' ? ['gu', 'hi'] : [lang]
 
   useEffect(() => {
     if (!clean) return setState({ loading: false, data: null, error: 'No word to look up.' })
@@ -73,16 +74,21 @@ export default function MeaningPanel({ word, lang, bookId, sentence, onClose, on
 
         {data && (
           <div className="stack">
-            {translating && (
-              <section className="translation-box">
-                <h3>{MEANING_LANGS.find((l) => l.id === lang)?.label}</h3>
-                {data.translations.length ? (
-                  <p className="translation">{data.translations.join(', ')}</p>
-                ) : (
-                  <p className="muted small">{data.translationError || 'No translation found.'}</p>
-                )}
-              </section>
-            )}
+            {translating &&
+              shownLangs.map((l) => {
+                // older saved lookups have only `translations` (one language)
+                const list = data.byLang?.[l] || (lang !== 'both' ? data.translations : [])
+                return (
+                  <section key={l} className="translation-box">
+                    <h3>{langName(l)}</h3>
+                    {list.length ? (
+                      <p className="translation">{list.join(', ')}</p>
+                    ) : (
+                      <p className="muted small">{data.translationError || 'No translation found.'}</p>
+                    )}
+                  </section>
+                )
+              })}
             <section>
               <h3>English meaning</h3>
               {data.definitions.length ? (

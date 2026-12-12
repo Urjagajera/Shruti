@@ -4,10 +4,12 @@ import { Search, Cloud, CloudOff, RefreshCw, Sun, Moon } from 'lucide-react'
 import { useSettings, setSettings } from '../settings'
 import { useSystemDark, isDarkMode } from '../lib/theme'
 import { useOnlineStatus } from '../cloud/online'
-import { activeUser } from '../lib/account'
+import { activeUser, useName } from '../lib/account'
 
-// The signed-in person's name, taken from their email ("Reader" without login)
+// The name chosen in Settings; otherwise taken from the email ("Reader" without either)
 export function useReaderName() {
+  const chosen = useName()
+  if (chosen) return chosen
   const local = activeUser?.email?.split('@')[0]
   if (!local) return 'Reader'
   const word = local.split(/[._+-]/)[0]

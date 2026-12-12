@@ -168,6 +168,7 @@ export function periodSeries(byDay, periodId, year) {
   const best = rows.reduce((b, r) => ((r.seconds || 0) > (b?.seconds || 0) ? r : b), null)
   return {
     bars,
+    days,
     summary: {
       seconds: total.seconds,
       pages: total.pages,

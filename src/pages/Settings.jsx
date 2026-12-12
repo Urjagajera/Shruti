@@ -1,8 +1,9 @@
-import { Download, LogOut } from 'lucide-react'
-import { activeUser } from '../lib/account'
-import { signOut } from '../lib/auth'
+import { useState } from 'react'
+import { Download, LogOut, Check } from 'lucide-react'
+import { activeUser, useName } from '../lib/account'
+import { signOut, updateName } from '../lib/auth'
+import { useReaderName } from '../components/TopBar'
 import ThemePicker from '../components/ThemePicker'
-import SampleBooksButton from '../components/SampleBooksButton'
 import DeviceLibrary from '../components/DeviceLibrary'
 import OnlineCopy from '../components/OnlineCopy'
 import { useSettings, setSettings, PAUSES } from '../settings'
@@ -29,6 +30,7 @@ export default function Settings() {
         <ThemePicker />
       </section>
 
+      <YourName />
       {activeUser && <Account />}
       <OnlineCopy />
 
@@ -95,16 +97,6 @@ export default function Settings() {
         </label>
       </section>
 
-      <section className="card stack">
-        <h2>Sample books</h2>
-        <p className="muted small">
-          Add six classics (Pride and Prejudice, Alice in Wonderland, Sherlock Holmes and more) with their real covers and opening
-          pages. Their text is free to use. Covers come from Open Library and need internet once.
-        </p>
-        <div>
-          <SampleBooksButton />
-        </div>
-      </section>
 
       {canInstall && (
         <section className="card stack">
@@ -134,6 +126,37 @@ function Account() {
           <LogOut size={18} /> Sign out
         </button>
       </div>
+    </section>
+  )
+}
+
+function YourName() {
+  const saved = useName()
+  const shown = useReaderName()
+  const [draft, setDraft] = useState(saved)
+  const [note, setNote] = useState('')
+  const changed = draft.trim() !== saved
+  return (
+    <section className="card stack">
+      <h2>Your name</h2>
+      <form
+        className="name-form"
+        onSubmit={async (e) => {
+          e.preventDefault()
+          const r = await updateName(draft)
+          setNote(r.synced === false ? 'Saved on this device. It will reach your account when you are online.' : 'Saved.')
+        }}
+      >
+        <label className="field">
+          <span>Shown as “Happy reading, {shown}”</span>
+          <input value={draft} maxLength={40} placeholder={shown} onChange={(e) => (setDraft(e.target.value), setNote(''))} autoComplete="name" />
+        </label>
+        <button className="btn primary" disabled={!changed}>
+          <Check size={18} /> Save name
+        </button>
+      </form>
+      {note && <p className="muted small">{note}</p>}
+      <p className="muted small">Leave it empty to use the first part of your email.</p>
     </section>
   )
 }

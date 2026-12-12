@@ -9,10 +9,14 @@ export const MEANING_LANGS = [
   { id: 'off', label: 'No translation (English meaning only)' },
   { id: 'gu', label: 'Gujarati (ગુજરાતી)' },
   { id: 'hi', label: 'Hindi (हिन्दी)' },
+  { id: 'both', label: 'Gujarati and Hindi (both)' },
 ]
+export const TRANSLATED = ['gu', 'hi', 'both']
+const LANG_NAME = { gu: 'Gujarati (ગુજરાતી)', hi: 'Hindi (हिन्दी)' }
+export const langName = (id) => LANG_NAME[id] || id
 
 // Older versions stored 'en' for "English only"; it now means the same as 'off'.
-export const meaningLangOf = (settings) => (settings.meaningLang === 'gu' || settings.meaningLang === 'hi' ? settings.meaningLang : 'off')
+export const meaningLangOf = (settings) => (TRANSLATED.includes(settings.meaningLang) ? settings.meaningLang : 'off')
 
 export function normalizeWord(raw) {
   return raw
@@ -66,9 +70,16 @@ export async function lookupWord(word, lang) {
   const cached = await db.meanings.get(key)
   if (cached) return cached.data
 
+  // 'both' asks for Gujarati and Hindi at the same time
+  const langs = lang === 'both' ? ['gu', 'hi'] : SCRIPT[lang] ? [lang] : []
   const [dict, tr] = await Promise.allSettled([
     fetchDefinition(word),
-    SCRIPT[lang] ? fetchTranslation(word, lang) : Promise.resolve([]),
+    Promise.allSettled(langs.map((l) => fetchTranslation(word, l))).then((all) => {
+      const byLang = {}
+      langs.forEach((l, i) => (byLang[l] = all[i].status === 'fulfilled' ? all[i].value : []))
+      if (langs.length && all.every((r) => r.status === 'rejected')) throw all[0].reason
+      return { byLang, partial: all.some((r) => r.status === 'rejected') }
+    }),
   ])
   if (dict.status === 'rejected' && tr.status === 'rejected') {
     throw new Error(navigator.onLine ? 'Could not look up this word right now.' : 'You are offline. Meanings you looked up before still work.')
@@ -77,10 +88,12 @@ export async function lookupWord(word, lang) {
     word,
     phonetic: dict.value?.phonetic || '',
     definitions: dict.value?.definitions || [],
-    translations: tr.value || [],
+    // all translations in one list (Gujarati first), and per language for 'both'
+    translations: langs.flatMap((l) => tr.value?.byLang[l] || []),
+    byLang: tr.value?.byLang || {},
     translationError: tr.status === 'rejected' ? tr.reason.message : null,
   }
   // Only cache complete answers, so a failed half is retried next time.
-  if (dict.status === 'fulfilled' && tr.status === 'fulfilled') await db.meanings.put({ key, data })
+  if (dict.status === 'fulfilled' && tr.status === 'fulfilled' && !tr.value.partial) await db.meanings.put({ key, data })
   return data
 }

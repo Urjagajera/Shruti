@@ -11,7 +11,6 @@ import { useReaderName } from '../components/TopBar'
 import Cover from '../components/Cover'
 import OpenBook from '../components/OpenBook'
 import NewBookButton from '../components/NewBookButton'
-import SampleBooksButton from '../components/SampleBooksButton'
 import CategoryTag from '../components/CategoryTag'
 
 function timeAgo(ms) {
@@ -116,9 +115,6 @@ export default function Home() {
               <Headphones size={20} /> Read and listen, with each word highlighted
             </li>
           </ol>
-          <div>
-            <SampleBooksButton />
-          </div>
           </div>
         ) : (
           <>

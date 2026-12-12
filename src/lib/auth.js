@@ -7,7 +7,7 @@
 
 import { useSyncExternalStore } from 'react'
 import Dexie from 'dexie'
-import { AUTH_URL, authEnabled, activeUser, setActiveUser, LEGACY_DB } from './account'
+import { AUTH_URL, authEnabled, activeUser, setActiveUser, LEGACY_DB, getName, setLocalName } from './account'
 
 let clientPromise = null
 function client() {
@@ -50,7 +50,12 @@ export async function checkLogin() {
   try {
     const c = await client()
     const { data } = await c.getSession()
-    if (data?.user?.id === activeUser.id) return setState('in')
+    if (data?.user?.id === activeUser.id) {
+      // a name set on another device: use it here too (unless one was set on this device)
+      const accountName = data.user.name
+      if (accountName && !getName() && accountName !== (activeUser.email || '').split('@')[0]) setLocalName(accountName)
+      return setState('in')
+    }
     setState('out')
   } catch {
     setState('in') // can't reach the login service right now: keep reading
@@ -215,4 +220,19 @@ export async function copyOldLibrary(userId) {
   }
   old.close()
   fresh.close()
+}
+
+// Change the name shown in Shruti. Saved on this device at once; with login on, also in
+// the account so other devices get it (best effort: offline it is sent next time).
+export async function updateName(name) {
+  const clean = String(name || '').trim().slice(0, 40)
+  setLocalName(clean)
+  if (!authEnabled || !activeUser) return { ok: true }
+  try {
+    const c = await client()
+    const { error } = await c.updateUser({ name: clean || (activeUser.email || '').split('@')[0] })
+    return error ? { ok: true, synced: false } : { ok: true, synced: true }
+  } catch {
+    return { ok: true, synced: false }
+  }
 }

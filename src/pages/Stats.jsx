@@ -34,7 +34,8 @@ export default function Stats() {
 
   if (!stats || !books || !vocab) return null
   const todayMin = Math.floor(stats.today.seconds / 60)
-  const { bars, summary } = periodSeries(stats.byDay, period, year)
+  const { bars, days, summary } = periodSeries(stats.byDay, period, year)
+  const heatmap = period === '30' || period === '60' || period === '90'
   const goalSec = settings.dailyGoal * 60
   const maxBar = Math.max(bars.some((b) => b.daily) ? goalSec : 60, ...bars.map((b) => b.seconds))
   const thisYear = new Date().getFullYear()
@@ -119,6 +120,9 @@ export default function Stats() {
           </div>
         )}
 
+        {heatmap ? (
+          <Heatmap days={days} byDay={stats.byDay} goalSec={goalSec} bestDay={summary.best?.day} />
+        ) : (
         <div className={`bars bars-${bars.length > 20 ? 'many' : 'few'}`}>
           {bars.map((b) => {
             const met = b.daily && b.seconds >= goalSec
@@ -134,10 +138,13 @@ export default function Stats() {
             )
           })}
         </div>
+        )}
+        {!heatmap && (
         <p className="muted small">
           Minutes per {unit}.{bars.some((b) => b.daily) ? ' Green bars met your goal.' : ''}
           {summary.best && bars.some((b) => b.daily) ? ' The gold bar is the best day.' : ''}
         </p>
+        )}
 
         <div className="period-summary">
           <div>
@@ -200,4 +207,89 @@ function longDate(key) {
   const [y, m, d] = key.split('-').map(Number)
   const date = new Date(y, m - 1, d)
   return date.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', ...(y !== new Date().getFullYear() ? { year: 'numeric' } : {}) })
+}
+
+// GitHub-style grid: one square per day, a column per week (Sunday at the top).
+// Darker = more reading, measured against the daily goal. Tap a square to see that day.
+const LEVEL_TEXT = ['No reading', 'Under half your goal', 'Half your goal or more', 'Goal met', 'Goal met one and a half times or more']
+function levelOf(seconds, goalSec) {
+  if (seconds < 60) return 0
+  if (seconds < goalSec * 0.5) return 1
+  if (seconds < goalSec) return 2
+  if (seconds < goalSec * 1.5) return 3
+  return 4
+}
+
+function Heatmap({ days, byDay, goalSec, bestDay }) {
+  const [picked, setPicked] = useState(null)
+  const first = days[0]
+  const [fy, fm, fd] = first.split('-').map(Number)
+  const pad = new Date(fy, fm - 1, fd).getDay() // empty squares before the first day (Sunday = 0)
+  const cells = [...Array(pad).fill(null), ...days]
+  const columns = Math.ceil(cells.length / 7)
+  // month name above the week in which a month begins (and above the first week)
+  const monthLabels = Array.from({ length: columns }, (_, c) => {
+    const week = cells.slice(c * 7, c * 7 + 7).filter(Boolean)
+    const start = week.find((k) => k.endsWith('-01')) || (c === 0 ? week[0] : null)
+    if (!start) return ''
+    const [y, m] = start.split('-').map(Number)
+    return new Date(y, m - 1, 1).toLocaleDateString(undefined, { month: 'short' })
+  })
+  const selected = picked && byDay[picked]
+
+  return (
+    <div className="heatmap-wrap">
+      <div className="heatmap" style={{ '--cols': columns }}>
+        <div className="hm-months" aria-hidden="true">
+          {monthLabels.map((m, i) => (
+            <span key={i}>{m}</span>
+          ))}
+        </div>
+        <div className="hm-days" aria-hidden="true">
+          {['', 'Mon', '', 'Wed', '', 'Fri', ''].map((d, i) => (
+            <span key={i}>{d}</span>
+          ))}
+        </div>
+        <div className="hm-grid" role="grid" aria-label="Reading per day">
+          {cells.map((k, i) =>
+            k ? (
+              <button
+                key={k}
+                type="button"
+                className={`hm-cell l${levelOf(byDay[k]?.seconds || 0, goalSec)}${k === picked ? ' picked' : ''}${k === bestDay ? ' best' : ''}`}
+                onClick={() => setPicked(k === picked ? null : k)}
+                aria-label={`${longDate(k)}: ${formatMinutes(byDay[k]?.seconds || 0)}`}
+                title={`${longDate(k)}: ${formatMinutes(byDay[k]?.seconds || 0)}`}
+              />
+            ) : (
+              <span key={'pad' + i} className="hm-cell empty" />
+            ),
+          )}
+        </div>
+      </div>
+
+      <div className="hm-foot">
+        <p className="hm-detail" aria-live="polite">
+          {picked ? (
+            <>
+              <strong>{longDate(picked)}</strong>
+              {': '}
+              {selected?.seconds >= 60 ? formatMinutes(selected.seconds) : 'no reading'}
+              {selected?.pages ? ` · ${selected.pages} ${selected.pages === 1 ? 'page' : 'pages'}` : ''}
+              {picked === bestDay ? ' · best day' : ''}
+            </>
+          ) : (
+            <span className="muted">Tap a day to see how long you read.</span>
+          )}
+        </p>
+        <div className="hm-legend" title={LEVEL_TEXT.join(' · ')}>
+          <span className="muted small">Less</span>
+          {[0, 1, 2, 3, 4].map((l) => (
+            <span key={l} className={`hm-cell l${l}`} title={LEVEL_TEXT[l]} />
+          ))}
+          <span className="muted small">More</span>
+        </div>
+      </div>
+    </div>
+  )
 }

@@ -5,7 +5,6 @@ import { useBooks, SHELVES } from '../lib/library'
 import { PRESET_CATEGORIES, UNCATEGORISED, categoryColor } from '../lib/categories'
 import Cover from '../components/Cover'
 import NewBookButton from '../components/NewBookButton'
-import SampleBooksButton from '../components/SampleBooksButton'
 import CategoryTag from '../components/CategoryTag'
 
 const SORTS = {
@@ -106,10 +105,9 @@ export default function Library() {
           <div className="hero-empty">
             <BookOpenText size={44} strokeWidth={1.5} />
             <h2>Your shelves are empty</h2>
-            <p className="muted">Make a book from photos of its pages, or start with a few classics.</p>
+            <p className="muted">Make a book from photos of its pages or a PDF.</p>
             <div className="row wrap center-row">
               <NewBookButton label="Make a book" />
-              <SampleBooksButton />
             </div>
           </div>
         ) : view === 'all' ? (
