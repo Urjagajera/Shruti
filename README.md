@@ -172,10 +172,11 @@ The reader built into the browser (Tesseract) is fine for clean, flat scans but 
 1. Open [Google AI Studio → API keys](https://aistudio.google.com/apikey) and create a key. It is free and needs no card.
 2. On Vercel, add it as `GEMINI_API_KEY` under **Settings → Environment Variables**, then redeploy. For local development, put it in `.env`.
 
-That's all: **Add pages** now says "Reading the page exactly…". Shruti uses the newest Flash model your key can use (set `GEMINI_MODEL` to choose one).
+That's all: **Add pages** now says "Reading the page exactly…". Shruti asks Gemini Flash-Lite first (a few seconds per page) and Gemini Flash if that one fails or is slow; the first good answer wins (set `GEMINI_MODEL` to try another one first). Up to three pages are read at once and added in order.
 
-- Offline, without a key, or if Google is busy, Shruti uses the in-browser reader instead and asks you to check the text.
-- The free tier has daily limits that are far more than a book's worth of pages; if you go past them, the in-browser reader takes over until the next day.
+- The free tier has limits per minute and per day (see yours in [Google AI Studio](https://aistudio.google.com/rate-limit)). At the per-minute limit, or if Google is busy, Shruti waits and tries again.
+- Offline, without a key, when the daily limit is used up, or if Google stays busy, the in-browser reader takes over and you are asked to check doubtful pages.
+- **Read again from photo:** tap ✎ on a page to have its saved photo read again by the exact reader, for example after a day when the limit was used up. The new text is only kept when you tap Save.
 - The same key also gives the **natural reading voices** (`api/tts.js`): the text being read is sent to Google and the voice comes back as audio. Each passage is saved on the device, so a page you have heard before plays instantly, free and offline.
 - **Privacy:** page photos are sent to Google to be read. On the free tier Google may use what is sent to improve its products, so don't photograph pages with private information.
 - The key stays on the server (`api/ocr.js`); the browser never sees it.
@@ -207,7 +208,7 @@ Copy `.env.example` to `.env` for local development; on Vercel, add them under *
 | `VITE_NEON_AUTH_URL` | Website and server: Neon Auth Base URL (not a secret) | Login |
 | `OWNER_EMAIL` | Server only: the account that receives the books saved before login | Login |
 | `GEMINI_API_KEY` | Server only (`api/ocr.js`): free Google AI Studio key | Exact text from photos |
-| `GEMINI_MODEL` | Server only, optional | A specific Gemini model (default: newest Flash) |
+| `GEMINI_MODEL` | Server only, optional | A specific Gemini model to try first (default: Flash-Lite, then Flash) |
 | `GEMINI_TTS_MODEL` | Server only, optional | A specific Gemini speech model for the natural voices |
 
 > Variables starting with `VITE_` are built into the website and visible to anyone. **Never put the database URL or the Gemini key in a `VITE_` variable.** They are read only by the functions in `api/`, never by the browser.

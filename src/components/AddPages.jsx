@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { Camera, Images, Crop, X, FileText } from 'lucide-react'
 import { addPage, uid } from '../db'
-import { prepareImage, previewUrl, isFullQuad } from '../lib/image'
-import { recognize, recognizeExact, exactReaderReady } from '../lib/ocr'
+import { prepareImage, prepareForBasicReader, previewUrl, isFullQuad } from '../lib/image'
+import { recognize, recognizeExact, exactReaderReady, whyNotExact } from '../lib/ocr'
+import { inOrder } from '../lib/inOrder'
 import Cropper from './Cropper'
 
 // Take or pick photos → crop each to the page (opens straight away) → read the text into pages.
@@ -43,18 +44,20 @@ export default function AddPages({ bookId, onDone }) {
     }
   }
 
-  // Read one image of a page: exact reader online, otherwise the in-browser one
-  async function readImage(source, edit, onProgress) {
-    const { blob, ocrVersions, exactJpeg } = await prepareImage(source, edit)
+  // Read one prepared page: exact reader online, otherwise the in-browser one
+  async function readImage(source, edit, { blob, exactJpeg }, onProgress) {
+    let why = ''
     if (await exactReaderReady()) {
-      onProgress({ label: 'Reading the page exactly…', progress: 0.5 })
       try {
-        return { blob, ...(await recognizeExact(exactJpeg)), confidence: 100, exact: true }
+        const { text } = await recognizeExact(exactJpeg, (label) => onProgress({ label, progress: 0.5 }))
+        return { blob, text, confidence: 100, exact: true }
       } catch (err) {
         console.warn('Exact reader failed, using the in-browser reader', err)
+        why = whyNotExact(err)
       }
     }
-    return { blob, ...(await recognize(ocrVersions, onProgress)) }
+    onProgress({ label: 'Preparing the basic reader…', progress: 0 })
+    return { blob, ...(await recognize(await prepareForBasicReader(source, edit), onProgress)), why }
   }
 
   async function convertPdf() {
@@ -66,36 +69,46 @@ export default function AddPages({ bookId, onDone }) {
     let added = 0
     let scanned = 0
     let doubtful = 0
+    let why = ''
+    let failed = false
     const total = last - first + 1
-    const say = (label, progress) => setPdf((p) => ({ ...p, status: 'working', label, progress }))
+    const numbers = Array.from({ length: total }, (_, k) => first + k)
+    const say = (label) => setPdf((p) => ({ ...p, status: 'working', label: `${added} of ${total} added. ${label}`, progress: added / total }))
     try {
-      for (let n = first; n <= last; n++) {
-        const step = `Page ${n - first + 1} of ${total}`
-        say(`${step}: drawing…`, (n - first) / total)
-        const picture = await renderPage(doc, n)
-        let text = await pageText(doc, n)
-        let imageBlob
-        if (text) {
-          // real text in the PDF: exact already, just keep a picture of the page
-          imageBlob = (await prepareImage(picture, {})).blob
-        } else {
-          scanned++
-          const r = await readImage(picture, {}, ({ label }) => say(`${step}: ${label}`, (n - first + 0.5) / total))
-          text = r.text
-          imageBlob = r.blob
+      await inOrder(numbers, {
+        prepare: async (n) => {
+          say(`Drawing page ${n}…`)
+          const picture = await renderPage(doc, n)
+          // real text in the PDF is exact already: then only a picture of the page is needed
+          return { picture, text: await pageText(doc, n), ...(await prepareImage(picture)) }
+        },
+        read: async (n, { picture, text, blob, exactJpeg }) =>
+          text ? { text, blob, exact: true } : { scan: true, ...(await readImage(picture, {}, { blob, exactJpeg }, ({ label }) => say(`Page ${n}: ${label}`))) },
+        save: async (n, r) => {
+          await addPage(bookId, { text: r.text, imageBlob: r.blob })
+          added++
+          if (r.scan) scanned++
+          if (r.why) why = r.why
           if (!r.exact && r.confidence < 80) doubtful++
-        }
-        await addPage(bookId, { text, imageBlob })
-        added++
+          say('')
+        },
+        onError: (n, err) => {
+          console.error(err)
+          return (failed = true)
+        },
+      })
+      if (failed) {
+        setPdf((p) => ({ ...p, status: 'error', label: `Stopped after ${added} ${added === 1 ? 'page' : 'pages'}: ${navigator.onLine ? 'could not read the next page.' : 'offline, and the text reader needs internet the first time.'}` }))
+        return
       }
-      const notes = [scanned ? `${scanned} scanned ${scanned === 1 ? 'page was' : 'pages were'} read from the picture` : '', doubtful ? `please check ${doubtful} of them (tap ✎)` : '']
+      const notes = [
+        scanned ? `${scanned} scanned ${scanned === 1 ? 'page was' : 'pages were'} read from the picture` : '',
+        doubtful ? `please check ${doubtful} of them (tap ✎)${why ? `: ${why}, so the basic reader was used` : ''}` : '',
+      ]
         .filter(Boolean)
         .join('; ')
       setPdf((p) => ({ ...p, status: 'done', label: `Added ${added} ${added === 1 ? 'page' : 'pages'}${notes ? ` (${notes})` : ''}.`, progress: 1 }))
       if (!doubtful) onDone?.(added)
-    } catch (err) {
-      console.error(err)
-      setPdf((p) => ({ ...p, status: 'error', label: `Stopped after ${added} ${added === 1 ? 'page' : 'pages'}: ${navigator.onLine ? 'could not read the next page.' : 'offline, and the text reader needs internet the first time.'}` }))
     } finally {
       setBusy(false)
     }
@@ -149,37 +162,46 @@ export default function AddPages({ bookId, onDone }) {
     let done = 0
     let failed = 0
     let warned = 0
-    for (const it of itemsRef.current) {
-      if (it.status === 'done') continue
-      try {
-        patch(it.id, { status: 'working', label: 'Preparing photo…', progress: 0 })
-        // Best: the exact reader online. Otherwise (offline, not set up, busy) the in-browser reader.
-        const result = await readImage(it.file, it.edit, ({ label, progress }) => patch(it.id, { label, progress }))
-        const { text, confidence, blob } = result
+    const todo = itemsRef.current.filter((it) => it.status !== 'done')
+    todo.forEach((it) => patch(it.id, { status: 'working', label: 'Waiting…', progress: 0 }))
+    // Several photos are read at once, but pages are added in the order of the list
+    await inOrder(todo, {
+      prepare: (it) => {
+        patch(it.id, { label: 'Preparing photo…' })
+        return prepareImage(it.file, it.edit)
+      },
+      // Best: the exact reader online. Otherwise (offline, not set up, limit used up) the in-browser reader.
+      read: async (it, prepared) => {
+        const result = await readImage(it.file, it.edit, prepared, ({ label, progress }) => patch(it.id, { label, progress }))
+        patch(it.id, { label: 'Read. Adding in order…', progress: 1 })
+        return result
+      },
+      save: async (it, { text, confidence, blob, exact: wasExact, why }) => {
         await addPage(bookId, { text, imageBlob: blob })
         // say how sure the reader was, so doubtful pages get checked
+        const doubtful = Boolean(text) && !wasExact && confidence < 80
         const label = !text
           ? 'Added (no text found, you can type it)'
-          : result.exact
+          : !doubtful
             ? 'Added'
-            : confidence >= 80
-            ? 'Added'
-            : confidence >= 60
-              ? 'Added: please check a few words (tap ✎ on the page)'
-              : 'Added, but the text may be wrong. Is the page in English, sharp and well lit? Check it with ✎.'
-        const doubtful = Boolean(text) && confidence < 80
+            : why
+              ? `Added with the basic reader because ${why}. Later, tap ✎ on the page and choose “Read again from photo”.`
+              : confidence >= 60
+                ? 'Added: please check a few words (tap ✎ on the page)'
+                : 'Added, but the text may be wrong. Is the page in English, sharp and well lit? Check it with ✎.'
         if (doubtful) warned++
         patch(it.id, { status: 'done', warn: doubtful, label })
         done++
-      } catch (err) {
+      },
+      onError: (it, err) => {
         console.error(err)
         failed++
         patch(it.id, {
           status: 'error',
           label: navigator.onLine ? 'Could not read this photo.' : 'Offline: the text reader needs internet the first time it is used.',
         })
-      }
-    }
+      },
+    })
     setBusy(false)
     // Pages that need checking stay listed with their message; otherwise clear the
     // finished ones (failed ones stay so they can be retried) and close when all went well.
