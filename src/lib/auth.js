@@ -90,7 +90,7 @@ function message(error, fallback) {
   return error?.message || fallback
 }
 const failed = (error, fallback) => ({ ok: false, error: message(error, fallback), code: error?.code || '' })
-const notVerified = (error) => /EMAIL_NOT_VERIFIED|NOT_VERIFIED/i.test(error?.code || '') || error?.status === 403
+const notVerified = (error) => /EMAIL_NOT_VERIFIED|NOT_VERIFIED/i.test(error?.code || '')
 
 // ---------- the steps ----------
 
