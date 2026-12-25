@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { ArrowUpRight, MoreHorizontal, ChevronLeft, ChevronRight, Flame, Clock, CheckCheck, BookOpenText, Camera, Headphones } from 'lucide-react'
+import { ArrowUpRight, ChevronLeft, ChevronRight, Flame, Clock, CheckCheck, BookOpenText, Camera, Headphones } from 'lucide-react'
 import { db, listPages, dayKey } from '../db'
 import { useBooks } from '../lib/library'
 import { useStatsSummary } from '../lib/stats'
@@ -75,7 +75,7 @@ export default function Home() {
               <NewBookButton label="Make your first book" />
             )}
             <span className="hero-chip">
-              <Flame size={15} /> {stats?.streak || 0} day streak
+              <Flame size={15} /> {stats?.streak ? `${stats.streak} day streak` : 'Read today to start a streak'}
             </span>
             <span className="hero-chip">
               <Clock size={15} /> {todayMin}/{settings.dailyGoal} min today
@@ -88,15 +88,20 @@ export default function Home() {
           <OpenBook book={current} page={currentPages[current.lastPage]} nextPage={currentPages[current.lastPage + 1]} onClick={readCurrent} />
           <div className="featured-info">
             <CategoryTag name={current.category} link />
-            <h2 className="featured-title">{current.title}</h2>
-            <p className="featured-pages">
-              <span>{current.lastPage + 1}</span> / {current.pageCount} pages
-            </p>
+            <div>
+              <h2 className="featured-title">{current.title}</h2>
+              {current.author && <p className="muted small">by {current.author}</p>}
+            </div>
+            <div className="featured-pages">
+              <div className="progress-line">
+                <span style={{ width: `${Math.round(((current.lastPage + 1) / current.pageCount) * 100)}%` }} />
+              </div>
+              Page {current.lastPage + 1} of {current.pageCount}
+            </div>
             <p className="featured-desc">
               {currentText.slice(0, 160)}
               {currentText.length > 160 && '…'}
             </p>
-            {current.author && <p className="featured-author">– {current.author}</p>}
           </div>
         </section>
       )}
@@ -121,8 +126,8 @@ export default function Home() {
             <section>
               <div className="dash-section-head">
                 <h2>Your books</h2>
-                <Link to="/library" className="icon-btn sm" aria-label="See all books" title="See all books">
-                  <MoreHorizontal size={20} />
+                <Link to="/library" className="see-all">
+                  See all
                 </Link>
               </div>
               <div className="dash-books">
@@ -234,7 +239,7 @@ function WeekSchedule({ goal }) {
       </div>
       <p className="week-summary muted small">
         {selDate.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'short' })}:{' '}
-        {sel?.seconds >= 60 ? `${formatMinutes(sel.seconds)} read · ${sel.pages} ${sel.pages === 1 ? 'page' : 'pages'} finished` : 'no reading'}
+        {sel?.seconds >= 60 ? `${formatMinutes(sel.seconds)} read, ${sel.pages} ${sel.pages === 1 ? 'page' : 'pages'} finished` : 'no reading'}
       </p>
     </section>
   )

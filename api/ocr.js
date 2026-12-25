@@ -8,7 +8,8 @@
 //   429 { error: 'limit', retryAfter }  too many pages this minute: wait that many seconds
 //   429 { error: 'limit-day' }          the free daily limit is used up
 //   503 { error: 'busy' }               Google is overloaded: worth trying again
-//   422 { error: 'blocked' }            Google would not give this page's text
+//   422 { error: 'blocked', again }     Google would not give this page's text (it holds back
+//                                       text of well-known books); again: another model was busy
 //
 // Environment (server only, never VITE_…):
 //   GEMINI_API_KEY   the key; without it this endpoint answers 503 and the app uses
@@ -163,7 +164,9 @@ export async function readPage(key, image) {
       // a model looked and found nothing to read: a blank page or a picture
       if (has('empty')) return finish(resolve, { text: '', model: null })
       const limits = errors.filter((e) => e.kind === 'limit').sort((a, b) => a.retryAfter - b.retryAfter)
-      const worst = has('bad-key') || limits[0] || has('busy') || has('blocked') || has('limit-day') || new ReadError('busy')
+      const blocked = has('blocked')
+      if (blocked) blocked.again = Boolean(limits[0] || has('busy')) // another model may still read it
+      const worst = has('bad-key') || blocked || limits[0] || has('busy') || has('limit-day') || new ReadError('busy')
       finish(reject, worst)
     }
     const outOfTime = () => {
@@ -235,7 +238,7 @@ export default async function handler(req, res) {
     if (typeof image !== 'string' || image.length < 100) return send(res, 400, { error: 'no-image' })
     return send(res, 200, await readPage(key, image))
   } catch (err) {
-    if (err instanceof ReadError) return send(res, STATUS[err.kind] || 503, { error: STATUS[err.kind] ? err.kind : 'busy', retryAfter: err.retryAfter })
+    if (err instanceof ReadError) return send(res, STATUS[err.kind] || 503, { error: STATUS[err.kind] ? err.kind : 'busy', retryAfter: err.retryAfter, again: err.again })
     console.error('[shruti ocr]', err)
     return send(res, 500, { error: 'server-error', message: err.message })
   }

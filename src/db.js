@@ -1,4 +1,6 @@
 import Dexie from 'dexie'
+import { pageHeadings } from './lib/headings'
+import { passageMover } from './lib/diff'
 import { dbName } from './lib/account'
 
 // Local-first storage. Everything lives in IndexedDB so books work offline;
@@ -145,6 +147,28 @@ export async function addPage(bookId, { text, imageBlob, chapterTitle }) {
 
 export async function updatePage(id, fields) {
   await db.pages.update(id, { ...fields, updatedAt: Date.now(), dirty: 1 })
+  changed()
+}
+
+// Save corrected text. The text it replaces is kept in `textBefore` (one step back), and
+// topics, notes and highlights inside the text move along with their words.
+export async function setPageText(id, text) {
+  const page = await db.pages.get(id)
+  if (!page || page.text === text) return
+  const now = Date.now()
+  const move = passageMover(page.text || '', text)
+  const headings = pageHeadings(page).map((h) => {
+    const at = move(h.start, h.end)
+    return at ? { ...h, ...at, title: text.slice(at.start, at.end).replace(/\s+/g, ' ') === h.title.replace(/\s+/g, ' ') ? h.title : text.slice(at.start, at.end) } : h
+  })
+  await db.transaction('rw', db.pages, db.marks, async () => {
+    await db.pages.update(id, { text, textBefore: page.text || '', ...(page.headings ? { headings } : {}), updatedAt: now, dirty: 1 })
+    for (const m of await db.marks.where('pageId').equals(id).toArray()) {
+      if (m.deleted || m.kind !== 'note' || !m.quote) continue
+      const at = move(m.start, m.end)
+      if (at) await db.marks.update(m.id, { ...at, quote: text.slice(at.start, at.end), updatedAt: now, dirty: 1 })
+    }
+  })
   changed()
 }
 

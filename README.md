@@ -30,8 +30,9 @@ Shruti is an installable web app (PWA): open it in a browser, add it to your Hom
 ## Features
 
 ### Make books
-- **Books from photos**: take photos or pick several from the gallery, then crop each to the page. The text is read exactly by Google Gemini when it is set up ([see below](#exact-text-from-photos-and-natural-voices-gemini)); offline or without it, a reader built into the browser (Tesseract) is used.
+- **Books from photos**: take photos or pick several from the gallery, then crop each to the page. The text is read exactly by Google Gemini when it is set up ([see below](#exact-text-from-photos-and-natural-voices-gemini)); offline or without it, a reader built into the browser is used: it flattens curved pages, evens out shadows, turns sideways photos upright and rebuilds the paragraphs.
 - **Books from PDFs**: choose a PDF and pick which pages to add (for example 1 to 40); every PDF page becomes a book page with its picture. Text inside the PDF is copied exactly; scanned PDFs are read like photos.
+- **Check text**: on the book page, Shruti reads the saved photos again and shows every word that differs from your text. You decide page by page; nothing changes by itself, every change can be undone, and highlights and topics move along with their words.
 - **Fix and arrange**: edit any page's text next to its photo, type pages by hand, reorder or delete pages.
 - **Chapters**: mark the page where a chapter starts; jump between chapters from Contents.
 - **Covers**: upload your own cover photo, **find a real cover online** (Open Library), or use a drawn cover in a colour of your choice.
@@ -167,7 +168,7 @@ People sign up with **email and password** and confirm their email with a **6-di
 
 ## Exact text from photos and natural voices (Gemini)
 
-The reader built into the browser (Tesseract) is fine for clean, flat scans but makes mistakes on real photos: curved pages, small print, shadows. For exact text, Shruti can send each cropped page photo to **Google Gemini**, which reads it word for word.
+The reader built into the browser (Tesseract) flattens curved pages before reading and gets most words right on sharp photos, but still makes mistakes in blurred or dark ones and with unusual names. For exact text, Shruti can send each cropped page photo to **Google Gemini**, which reads it word for word.
 
 1. Open [Google AI Studio → API keys](https://aistudio.google.com/apikey) and create a key. It is free and needs no card.
 2. On Vercel, add it as `GEMINI_API_KEY` under **Settings → Environment Variables**, then redeploy. For local development, put it in `.env`.
@@ -176,7 +177,8 @@ That's all: **Add pages** now says "Reading the page exactly…". Shruti asks Ge
 
 - The free tier has limits per minute and per day (see yours in [Google AI Studio](https://aistudio.google.com/rate-limit)). At the per-minute limit, or if Google is busy, Shruti waits and tries again.
 - Offline, without a key, when the daily limit is used up, or if Google stays busy, the in-browser reader takes over and you are asked to check doubtful pages.
-- **Read again from photo:** tap ✎ on a page to have its saved photo read again by the exact reader, for example after a day when the limit was used up. The new text is only kept when you tap Save.
+- **Read again from photo:** tap ✎ on a page to have its saved photo read again, for example after a day when the limit was used up. The new text is only kept when you tap Save, and **Show earlier text** brings the previous version back. **Check text** does the same for many pages at once.
+- **Well-known books:** Google sometimes refuses to copy a page of a famous published book. Such pages are read by the browser's own reader instead.
 - The same key also gives the **natural reading voices** (`api/tts.js`): the text being read is sent to Google and the voice comes back as audio. Each passage is saved on the device, so a page you have heard before plays instantly, free and offline.
 - **Privacy:** page photos are sent to Google to be read. On the free tier Google may use what is sent to improve its products, so don't photograph pages with private information.
 - The key stays on the server (`api/ocr.js`); the browser never sees it.
@@ -223,7 +225,7 @@ Copy `.env.example` to `.env` for local development; on Vercel, add them under *
 | App | React 18, React Router, Vite | `src/` |
 | Installable app + offline | vite-plugin-pwa (Workbox) | `vite.config.js` |
 | Storage on the device | IndexedDB via Dexie | `src/db.js` |
-| Text from photos (OCR) | Tesseract.js, runs in the browser | `src/lib/ocr.js`, `src/lib/image.js` |
+| Text from photos (OCR) | Tesseract.js, runs in the browser | `src/lib/ocr.js`, `src/lib/dewarp.js`, `src/lib/lines.js`, `src/lib/image.js` |
 | Read aloud + word highlight | Browser Web Speech API | `src/lib/speech.js` |
 | Word meanings | dictionaryapi.dev, MyMemory | `src/lib/meaning.js` |
 | Real book covers | Open Library Covers API | `src/lib/covers.js` |

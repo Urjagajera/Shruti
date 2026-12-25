@@ -62,9 +62,6 @@ export default function Words() {
     <main className="page">
       <header className="page-head">
         <div>
-          <p className="eyebrow">
-            {learning.length} learning · {learned.length} learned
-          </p>
           <h1>My words</h1>
         </div>
         <button className="btn primary" onClick={() => setPractice(true)} disabled={!learning.length}>
@@ -104,9 +101,9 @@ export default function Words() {
           <ul className="word-grid">
             {list.map((w) => (
               <li key={w.id} className={'card word-card' + (w.learned ? ' learned' : '')}>
-                <div className="row between">
+                <div className="word-head">
                   <h3 className="word-title">{w.word}</h3>
-                  <div className="row">
+                  <div className="word-actions">
                     <button className="icon-btn sm" onClick={() => say(w.word)} aria-label={`Say ${w.word}`} title="Say it">
                       <Volume2 size={18} />
                     </button>

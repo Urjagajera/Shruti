@@ -73,10 +73,12 @@ export default function Library() {
     <main className="page library-page">
       <header className="page-head">
         <div>
-          <p className="eyebrow">
-            {books.length} {books.length === 1 ? 'book' : 'books'} · {categoriesIn(books).filter((c) => c !== UNCATEGORISED).length} categories
-          </p>
           <h1>My library</h1>
+          {books.length > 0 && (
+            <p className="muted">
+              {books.length} {books.length === 1 ? 'book' : 'books'}
+            </p>
+          )}
         </div>
         <NewBookButton />
       </header>
@@ -163,7 +165,7 @@ function Shelf({ title, color, books, empty, showProgress, onFull }) {
           </button>
         )}
       </div>
-      <div className="shelf-books">
+      <div className={'shelf-books' + (books.length ? '' : ' empty')}>
         {books.length ? (
           books.map((b) => (
             <Link key={b.id} to={`/book/${b.id}`} className="shelf-book" title={b.title}>

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useLocation } from 'react-router-dom'
 import { Search, Cloud, CloudOff, RefreshCw, Sun, Moon } from 'lucide-react'
 import { useSettings, setSettings } from '../settings'
 import { useSystemDark, isDarkMode } from '../lib/theme'
@@ -19,6 +19,7 @@ export function useReaderName() {
 // Search on the left; the light/dark switch (phones) and sync status on the right.
 export default function TopBar() {
   const navigate = useNavigate()
+  const { pathname } = useLocation()
   const [q, setQ] = useState('')
   const online = useOnlineStatus()
   const name = useReaderName()
@@ -32,17 +33,22 @@ export default function TopBar() {
 
   return (
     <header className="topbar">
-      <form
-        className="topbar-search"
-        role="search"
-        onSubmit={(e) => {
-          e.preventDefault()
-          navigate(`/library?q=${encodeURIComponent(q.trim())}`)
-        }}
-      >
-        <Search size={18} />
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search book name, author…" aria-label="Search books" />
-      </form>
+      {/* the library has its own search, right above the shelves */}
+      {pathname !== '/library' ? (
+        <form
+          className="topbar-search"
+          role="search"
+          onSubmit={(e) => {
+            e.preventDefault()
+            navigate(`/library?q=${encodeURIComponent(q.trim())}`)
+          }}
+        >
+          <Search size={18} />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search book name, author…" aria-label="Search books" />
+        </form>
+      ) : (
+        <span className="topbar-search-gap" />
+      )}
       {/* phones have no side rail, so the light/dark switch lives here */}
       <button
         className="icon-btn topbar-mode"

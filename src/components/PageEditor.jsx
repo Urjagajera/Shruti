@@ -1,36 +1,33 @@
 import { useState } from 'react'
 import { ScanText, Undo2 } from 'lucide-react'
 import { usePageImage } from '../lib/hooks'
-import { exactReaderReady, recognizeExact, whyNotExact } from '../lib/ocr'
+import { readPhoto } from '../lib/readPhoto'
 
 // Fix OCR mistakes by hand, with the original photo alongside for reference, or have the
-// exact reader read the photo again. Nothing changes in the book until Save.
+// photo read again. Nothing changes in the book until Save.
 export default function PageEditor({ page, onSave, onCancel }) {
   const [text, setText] = useState(page?.text || '')
   const [reading, setReading] = useState(false)
   const [note, setNote] = useState('')
   const [before, setBefore] = useState(null) // the text before reading again, for Undo
+  const earlier = page?.textBefore && page.textBefore !== page.text ? page.textBefore : null // before the last correction
   const img = usePageImage(page)
 
   async function readAgain() {
     setReading(true)
-    setNote('Reading the page exactly…')
+    setNote('Reading the photo…')
     try {
-      if (!(await exactReaderReady())) {
-        setNote(navigator.onLine ? 'The exact reader is not available right now.' : 'You are offline. Reading the photo again needs internet.')
-        return
-      }
-      const r = await recognizeExact(page.imageBlob, setNote)
+      const r = await readPhoto(page.imageBlob, {}, page.imageBlob, ({ label }) => label && setNote(label))
       if (!r.text) setNote('No text was found in the photo. Your text is unchanged.')
       else if (r.text === text.trim()) setNote('Read again: the text is the same.')
       else {
         setBefore(text)
         setText(r.text)
-        setNote('Read again. Check it against the photo, then tap Save.')
+        setNote(`Read again${r.exact ? '' : ` on this device${r.why ? ` because ${r.why}` : ''}`}. Check it against the photo, then tap Save.`)
       }
     } catch (err) {
       console.warn(err)
-      setNote(`Could not read it again: ${whyNotExact(err)}. Your text is unchanged.`)
+      setNote('Could not read the photo. Your text is unchanged.')
     } finally {
       setReading(false)
     }
@@ -46,6 +43,11 @@ export default function PageEditor({ page, onSave, onCancel }) {
           {before !== null && !reading && (
             <button type="button" className="btn sm" onClick={() => (setText(before), setBefore(null), setNote('Your earlier text is back.'))}>
               <Undo2 size={16} /> Undo
+            </button>
+          )}
+          {before === null && earlier && !reading && text === page.text && (
+            <button type="button" className="btn sm ghost" onClick={() => (setBefore(text), setText(earlier), setNote('This is the text from before the last change. Tap Save to go back to it.'))}>
+              Show earlier text
             </button>
           )}
           {note && <span className="small muted" role="status">{note}</span>}

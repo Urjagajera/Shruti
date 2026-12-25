@@ -1,10 +1,12 @@
 import { useState } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { ArrowLeft, Play, Palette, Trash2, Camera, Type, Pencil, ArrowUp, ArrowDown, Heading, FileText, Bookmark, RotateCcw, CheckCheck } from 'lucide-react'
-import { db, listPages, listMarks, updateBook, setBookCover, deleteBook, addPage, updatePage, deletePage, movePage } from '../db'
+import { ArrowLeft, Play, Palette, Trash2, Camera, Type, Pencil, ArrowUp, ArrowDown, Heading, FileText, Bookmark, RotateCcw, CheckCheck, ScanText } from 'lucide-react'
+import { db, listPages, listMarks, updateBook, setBookCover, deleteBook, addPage, updatePage, setPageText, deletePage, movePage } from '../db'
 import BookForm from '../components/BookForm'
 import Modal from '../components/Modal'
+import Menu from '../components/Menu'
+import CheckText from '../components/CheckText'
 import AddPages from '../components/AddPages'
 import { chapterCountOf, levelChange } from '../lib/headings'
 import BookOutline from '../components/BookOutline'
@@ -24,6 +26,7 @@ export default function BookDetail() {
   const allProgress = useAllProgress()
   const [tab, setTab] = useState('pages')
   const [modal, setModal] = useState(null) // 'look' | 'add' | 'new-text' | {edit} | {chapter}
+  const [checking, setChecking] = useState(false) // pages are being checked, or differences wait for an answer
   const [chapterDraft, setChapterDraft] = useState('')
   const [levelDraft, setLevelDraft] = useState('sub')
 
@@ -54,6 +57,7 @@ export default function BookDetail() {
       page={p}
       index={i}
       showTopic={showTopic}
+      here={Boolean(saved.at) && i === lastPos}
       isFirst={i === 0}
       isLast={i === pages.length - 1}
       onRead={() => read(i)}
@@ -156,17 +160,22 @@ export default function BookDetail() {
 
       {tab === 'pages' && (
         <section className="card">
-          <div className="row between">
-            <p className="muted small">Tap a page to read it. Use the heading button on a page to start a topic there (or select a title while reading). Topics are subtopics until you make them main topics.</p>
-            <div className="row wrap">
-              <button className="btn" onClick={() => setModal('new-text')}>
-                <Type size={18} /> Type a page
+          <div className="row wrap pages-bar">
+            <button className="btn primary" onClick={() => setModal('add')}>
+              <Camera size={18} /> Add photos or PDF
+            </button>
+            <button className="btn" onClick={() => setModal('new-text')}>
+              <Type size={18} /> Type a page
+            </button>
+            {pages.some((p) => p.imageBlob) && (
+              <button className="btn" onClick={() => setModal('check')}>
+                <ScanText size={18} /> Check text
               </button>
-              <button className="btn primary" onClick={() => setModal('add')}>
-                <Camera size={18} /> Add from photos or PDF
-              </button>
-            </div>
+            )}
           </div>
+          {pages.length > 1 && chapterCount === 0 && (
+            <p className="muted small">To fold these pages into chapters, open the ⋯ menu on the page where a chapter begins and choose Start a topic here.</p>
+          )}
           {pages.length === 0 && (
             <div className="empty-note">
               <p>No pages yet. Add photos of the book's pages to begin.</p>
@@ -218,6 +227,11 @@ export default function BookDetail() {
           <AddPages bookId={id} onDone={() => setModal(null)} />
         </Modal>
       )}
+      {modal === 'check' && (
+        <Modal title="Check text against the photos" onClose={() => (!checking || confirm('Close this check? Differences you have not answered are left as they are.')) && setModal(null)} wide>
+          <CheckText pages={pages} onBusy={setChecking} />
+        </Modal>
+      )}
       {modal === 'new-text' && (
         <Modal title="Type a page" onClose={() => setModal(null)} wide>
           <PageEditor
@@ -235,7 +249,7 @@ export default function BookDetail() {
             page={modal.edit}
             onCancel={() => setModal(null)}
             onSave={async (text) => {
-              await updatePage(modal.edit.id, { text })
+              await setPageText(modal.edit.id, text)
               setModal(null)
             }}
           />
@@ -290,7 +304,7 @@ export default function BookDetail() {
   )
 }
 
-function PageRow({ page, index, showTopic = true, isFirst, isLast, onRead, onEdit, onChapter, onUp, onDown, onDelete }) {
+function PageRow({ page, index, showTopic = true, here, isFirst, isLast, onRead, onEdit, onChapter, onUp, onDown, onDelete }) {
   const img = usePageImage(page)
   const preview = page.text ? page.text.slice(0, 160) + (page.text.length > 160 ? '…' : '') : 'No text yet. Use Edit to type it.'
   return (
@@ -300,30 +314,30 @@ function PageRow({ page, index, showTopic = true, isFirst, isLast, onRead, onEdi
           <Heading size={16} /> {page.chapterTitle}
         </li>
       )}
-      <li className="page-row">
+      <li className={'page-row' + (here ? ' here' : '')}>
         <button className="page-thumb" onClick={onRead} aria-label={`Read page ${index + 1}`}>
           {img ? <img src={img} alt="" /> : <span>{index + 1}</span>}
         </button>
         <div className="page-info" onClick={onRead}>
-          <strong>Page {index + 1}</strong>
+          <strong>
+            Page {index + 1}
+            {here && <span className="here-tag">You are here</span>}
+          </strong>
           <p className={page.text ? 'small' : 'small muted'}>{preview}</p>
         </div>
         <div className="page-actions">
           <button className="icon-btn sm" onClick={onEdit} title="Edit text" aria-label="Edit text">
             <Pencil size={17} />
           </button>
-          <button className={'icon-btn sm' + (page.chapterTitle ? ' active' : '')} onClick={onChapter} title="Topic" aria-label="Set topic">
-            <Heading size={17} />
-          </button>
-          <button className="icon-btn sm" onClick={onUp} disabled={isFirst} title="Move up" aria-label="Move up">
-            <ArrowUp size={17} />
-          </button>
-          <button className="icon-btn sm" onClick={onDown} disabled={isLast} title="Move down" aria-label="Move down">
-            <ArrowDown size={17} />
-          </button>
-          <button className="icon-btn sm" onClick={onDelete} title="Delete page" aria-label="Delete page">
-            <Trash2 size={17} />
-          </button>
+          <Menu
+            label={`More for page ${index + 1}`}
+            items={[
+              { label: page.chapterTitle ? 'Edit the topic here' : 'Start a topic here', icon: Heading, onClick: onChapter },
+              { label: 'Move up', icon: ArrowUp, onClick: onUp, disabled: isFirst },
+              { label: 'Move down', icon: ArrowDown, onClick: onDown, disabled: isLast },
+              { label: 'Delete page', icon: Trash2, onClick: onDelete, danger: true },
+            ]}
+          />
         </div>
       </li>
     </>

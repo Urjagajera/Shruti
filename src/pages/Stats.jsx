@@ -46,7 +46,6 @@ export default function Stats() {
     <main className="page">
       <header className="page-head">
         <div>
-          <p className="eyebrow">Your reading</p>
           <h1>Progress</h1>
         </div>
       </header>
@@ -87,7 +86,7 @@ export default function Stats() {
                 <strong className="best-value">{formatMinutes(stats.bestDay.seconds)}</strong>
                 <p className="muted small">
                   on {longDate(stats.bestDay.day)}
-                  {stats.bestDay.pages ? ` · ${stats.bestDay.pages} ${stats.bestDay.pages === 1 ? 'page' : 'pages'}` : ''}
+                  {stats.bestDay.pages ? `, ${stats.bestDay.pages} ${stats.bestDay.pages === 1 ? 'page' : 'pages'}` : ''}
                 </p>
               </>
             ) : (
@@ -181,7 +180,7 @@ export default function Stats() {
         <Tile icon={Clock} tone="blue" value={formatMinutes(stats.total.seconds)} label="total reading" />
         <Tile icon={FileText} tone="green" value={stats.total.pages} label="pages finished" />
         <Tile icon={BookOpen} tone="purple" value={`${finished}/${books.length}`} label="books finished" />
-        <Tile icon={Languages} tone="pink" value={vocab.length} label={`words saved · ${vocab.filter((v) => v.learned).length} learned`} />
+        <Tile icon={Languages} tone="pink" value={vocab.length} label={`words saved, ${vocab.filter((v) => v.learned).length} learned`} />
       </section>
       <p className="muted small">Reading time counts while you listen, or while you are reading and using the page. Stats are kept on this device.</p>
     </main>
@@ -196,7 +195,7 @@ function Tile({ icon: Icon, tone, value, label }) {
       </span>
       <div>
         <strong className="stat-value">{value}</strong>
-        <span className="muted small"> {label}</span>
+        <span className="muted small stat-label">{label}</span>
       </div>
     </div>
   )

@@ -1,10 +1,26 @@
 import { useEffect, useRef, useState } from 'react'
 import { Camera, Images, Crop, X, FileText } from 'lucide-react'
 import { addPage, uid } from '../db'
-import { prepareImage, prepareForBasicReader, previewUrl, isFullQuad } from '../lib/image'
-import { recognize, recognizeExact, exactReaderReady, whyNotExact } from '../lib/ocr'
+import { prepareImage, previewUrl, isFullQuad } from '../lib/image'
+import { exactReaderReady } from '../lib/ocr'
+import { readPhoto } from '../lib/readPhoto'
 import { inOrder } from '../lib/inOrder'
 import Cropper from './Cropper'
+
+// "About 2 minutes left", once the first photo shows how long one takes.
+function TimeLeft({ total, finished, started }) {
+  const [now, setNow] = useState(() => performance.now())
+  useEffect(() => {
+    setNow(performance.now())
+    const t = setInterval(() => setNow(performance.now()), 5000)
+    return () => clearInterval(t)
+  }, [finished])
+  if (!finished) return 'Keep Shruti open while the photos are read.'
+  const sec = ((now - started) / 1000 / finished) * (total - finished)
+  if (sec < 50) return 'Less than a minute left'
+  const min = Math.round(sec / 60)
+  return `About ${min} ${min === 1 ? 'minute' : 'minutes'} left`
+}
 
 // Take or pick photos → crop each to the page (opens straight away) → read the text into pages.
 export default function AddPages({ bookId, onDone }) {
@@ -12,6 +28,7 @@ export default function AddPages({ bookId, onDone }) {
   const [busy, setBusy] = useState(false)
   const [cropQueue, setCropQueue] = useState([]) // ids still to crop, in order
   const [exact, setExact] = useState(null) // is the exact (online) reader available?
+  const [batch, setBatch] = useState(null) // { total, finished, started } while photos are read
   const [pdf, setPdf] = useState(null) // { file, doc, pages, from, to, status, label, progress }
   const pdfRef = useRef()
   const galleryRef = useRef()
@@ -44,22 +61,6 @@ export default function AddPages({ bookId, onDone }) {
     }
   }
 
-  // Read one prepared page: exact reader online, otherwise the in-browser one
-  async function readImage(source, edit, { blob, exactJpeg }, onProgress) {
-    let why = ''
-    if (await exactReaderReady()) {
-      try {
-        const { text } = await recognizeExact(exactJpeg, (label) => onProgress({ label, progress: 0.5 }))
-        return { blob, text, confidence: 100, exact: true }
-      } catch (err) {
-        console.warn('Exact reader failed, using the in-browser reader', err)
-        why = whyNotExact(err)
-      }
-    }
-    onProgress({ label: 'Preparing the basic reader…', progress: 0 })
-    return { blob, ...(await recognize(await prepareForBasicReader(source, edit), onProgress)), why }
-  }
-
   async function convertPdf() {
     const { doc, from, to } = pdf
     const first = Math.max(1, Math.min(from, to))
@@ -83,7 +84,7 @@ export default function AddPages({ bookId, onDone }) {
           return { picture, text: await pageText(doc, n), ...(await prepareImage(picture)) }
         },
         read: async (n, { picture, text, blob, exactJpeg }) =>
-          text ? { text, blob, exact: true } : { scan: true, ...(await readImage(picture, {}, { blob, exactJpeg }, ({ label }) => say(`Page ${n}: ${label}`))) },
+          text ? { text, blob, exact: true } : { scan: true, blob, ...(await readPhoto(picture, {}, exactJpeg, ({ label }) => say(`Page ${n}: ${label}`))) },
         save: async (n, r) => {
           await addPage(bookId, { text: r.text, imageBlob: r.blob })
           added++
@@ -163,6 +164,8 @@ export default function AddPages({ bookId, onDone }) {
     let failed = 0
     let warned = 0
     const todo = itemsRef.current.filter((it) => it.status !== 'done')
+    setBatch({ total: todo.length, finished: 0, started: performance.now() })
+    const oneMore = () => setBatch((b) => ({ ...b, finished: b.finished + 1 }))
     todo.forEach((it) => patch(it.id, { status: 'working', label: 'Waiting…', progress: 0 }))
     // Several photos are read at once, but pages are added in the order of the list
     await inOrder(todo, {
@@ -171,10 +174,10 @@ export default function AddPages({ bookId, onDone }) {
         return prepareImage(it.file, it.edit)
       },
       // Best: the exact reader online. Otherwise (offline, not set up, limit used up) the in-browser reader.
-      read: async (it, prepared) => {
-        const result = await readImage(it.file, it.edit, prepared, ({ label, progress }) => patch(it.id, { label, progress }))
+      read: async (it, { blob, exactJpeg }) => {
+        const result = await readPhoto(it.file, it.edit, exactJpeg, ({ label, progress }) => patch(it.id, { label, progress }))
         patch(it.id, { label: 'Read. Adding in order…', progress: 1 })
-        return result
+        return { ...result, blob }
       },
       save: async (it, { text, confidence, blob, exact: wasExact, why }) => {
         await addPage(bookId, { text, imageBlob: blob })
@@ -192,10 +195,12 @@ export default function AddPages({ bookId, onDone }) {
         if (doubtful) warned++
         patch(it.id, { status: 'done', warn: doubtful, label })
         done++
+        oneMore()
       },
       onError: (it, err) => {
         console.error(err)
         failed++
+        oneMore()
         patch(it.id, {
           status: 'error',
           label: navigator.onLine ? 'Could not read this photo.' : 'Offline: the text reader needs internet the first time it is used.',
@@ -282,6 +287,15 @@ export default function AddPages({ bookId, onDone }) {
 
       {items.length > 0 && (
         <>
+          {busy && batch && (
+            <div className="batch" role="status">
+              <strong>
+                {batch.finished} of {batch.total} {batch.total === 1 ? 'photo' : 'photos'} read
+              </strong>
+              <progress value={batch.finished} max={batch.total} />
+              <span className="small muted"><TimeLeft {...batch} /></span>
+            </div>
+          )}
           <ul className="upload-list">
             {items.map((it, n) => (
               <li key={it.id} className={`upload-item ${it.status}${it.warn ? " warn" : ""}`}>

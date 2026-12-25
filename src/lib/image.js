@@ -228,7 +228,82 @@ export function detectPage(src) {
     if (x - y < bl[2]) bl = [x, y, x - y]
   }
   const norm = ([x, y]) => [Math.min(1, Math.max(0, (x + 0.5) / w)), Math.min(1, Math.max(0, (y + 0.5) / h))]
-  return [norm(tl), norm(tr), norm(br), norm(bl)]
+  const quad = keepText(gray, w, h, [norm(tl), norm(tr), norm(br), norm(bl)])
+  return looksLikePage(quad, w, h) ? quad : null
+}
+
+// A page keeps roughly square corners, even photographed at an angle
+function looksLikePage(q, w, h) {
+  return q.every(([x, y], i) => {
+    const [px, py] = q[(i + 3) % 4]
+    const [nx, ny] = q[(i + 1) % 4]
+    const angle = Math.abs(Math.atan2((py - y) * h, (px - x) * w) - Math.atan2((ny - y) * h, (nx - x) * w)) * (180 / Math.PI)
+    const corner = angle > 180 ? 360 - angle : angle
+    return corner > 73 && corner < 107
+  })
+}
+
+// A page edge in shadow can be as dark as the table, and the corners then land inside the
+// text. Look for print beyond each side: where there is some, that side moves out to the
+// edge of the photo. Too much table is harmless; a cut word is lost.
+function keepText(gray, w, h, quad) {
+  // print = clearly darker than its surroundings, in the light and in the shadow alike
+  const W1 = w + 1
+  const sum = new Float64Array(W1 * (h + 1))
+  for (let y = 1; y <= h; y++) for (let x = 1, row = 0; x <= w; x++) sum[y * W1 + x] = sum[(y - 1) * W1 + x] + (row += gray[(y - 1) * w + x - 1])
+  const R = 6
+  const print = new Uint8Array(w * h)
+  for (let y = 0; y < h; y++) {
+    const y0 = Math.max(0, y - R)
+    const y1 = Math.min(h, y + R + 1)
+    for (let x = 0; x < w; x++) {
+      const x0 = Math.max(0, x - R)
+      const x1 = Math.min(w, x + R + 1)
+      const mean = (sum[y1 * W1 + x1] - sum[y0 * W1 + x1] - sum[y1 * W1 + x0] + sum[y0 * W1 + x0]) / ((x1 - x0) * (y1 - y0))
+      if (gray[y * w + x] < mean * 0.86) print[y * w + x] = 1
+    }
+  }
+  const q = quad.map((p) => [...p])
+  // distance of a pixel beyond side k (top, right, bottom, left), in pixels; negative = inside
+  const beyond = (k, x, y) => {
+    const [ax, ay] = [q[k][0] * w, q[k][1] * h]
+    const [bx, by] = [q[(k + 1) % 4][0] * w, q[(k + 1) % 4][1] * h]
+    return ((by - ay) * (x - ax) - (bx - ax) * (y - ay)) / (Math.hypot(bx - ax, by - ay) || 1)
+  }
+  let inside = 0
+  let insidePrint = 0
+  const area = [0, 0, 0, 0]
+  const found = [0, 0, 0, 0]
+  const EDGE = R + 1 // right at the edge of the page the jump to the table looks like print
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const ink = print[y * w + x]
+      let out = false
+      for (let k = 0; k < 4; k++) {
+        const far = beyond(k, x, y)
+        if (far > 0) out = true
+        if (far > EDGE) {
+          area[k]++
+          found[k] += ink
+        }
+      }
+      if (!out) {
+        inside++
+        insidePrint += ink
+      }
+    }
+  }
+  const usual = insidePrint / (inside || 1)
+  const SIDES = [
+    [0, 1, 1, 0], // top: corners 0 and 1, y = 0
+    [1, 2, 0, 1],
+    [2, 3, 1, 1],
+    [3, 0, 0, 0],
+  ]
+  SIDES.forEach(([i, j, axis, edge], k) => {
+    if (usual > 0.03 && found[k] > 25 && found[k] / area[k] > usual * 0.45) q[i][axis] = q[j][axis] = edge
+  })
+  return q
 }
 
 const FULL_QUAD = [
@@ -244,13 +319,12 @@ export const isFullQuad = (q) => !q || q.every(([x, y], i) => Math.abs(x - FULL_
 
 // Even out shadows and uneven light: divide each pixel by the brightness of the paper
 // around it (local mean from an integral image), so the page becomes white and the
-// text stays dark, then stretch the contrast. Letters are sharpened on the way (each pixel
-// is pushed away from the mean of its closest neighbours): on blurred test photos the
-// in-browser reader then got about 88% of the words right instead of 67%.
+// text stays dark, then stretch the contrast. `sharpen` (0 = off) pushes each pixel away
+// from the mean of its closest neighbours: it rescues blurred photos but makes sharp ones a
+// little worse, so it is only used for a second try.
 // (Plain arithmetic, because Safari has no canvas blur filter.)
-const SHARPEN = 1.5
 const SHARPEN_RADIUS = 4
-export function flattenLighting(src) {
+export function flattenLighting(src, sharpen = 0) {
   const w = src.width
   const h = src.height
   const ctx = src.getContext('2d', { willReadFrequently: true })
@@ -293,7 +367,7 @@ export function flattenLighting(src) {
     for (let x = 0; x < w; x++) {
       const mean = boxMean(x, y, r)
       const g = gray[y * w + x]
-      const sharp = g + SHARPEN * (g - boxMean(x, y, SHARPEN_RADIUS))
+      const sharp = sharpen ? g + sharpen * (g - boxMean(x, y, SHARPEN_RADIUS)) : g
       // paper ≈ local mean; text is darker. Slightly above the mean counts as white.
       out[y * w + x] = Math.min(255, (255 * sharp) / (Math.max(floor, mean) * 1.08))
     }
@@ -330,20 +404,6 @@ export async function editedPhoto(file, { rotation = 0, quad = null } = {}, maxS
   return warpQuad(src, quad, maxSide)
 }
 
-// Plain grayscale copy (no lighting fix), as a second try for the text reader
-function grayscale(src) {
-  const c = document.createElement('canvas')
-  c.width = src.width
-  c.height = src.height
-  const x = c.getContext('2d', { willReadFrequently: true })
-  x.drawImage(src, 0, 0)
-  const img = x.getImageData(0, 0, c.width, c.height)
-  const d = img.data
-  for (let i = 0; i < d.length; i += 4) d[i] = d[i + 1] = d[i + 2] = d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114
-  x.putImageData(img, 0, 0)
-  return c
-}
-
 // Page photo → { blob: photo saved with the page,
 //                exactJpeg: the page in colour for the online exact reader }
 export async function prepareImage(file, { rotation = 0, quad = null } = {}) {
@@ -353,12 +413,11 @@ export async function prepareImage(file, { rotation = 0, quad = null } = {}) {
   return { blob, exactJpeg }
 }
 
-// The same photo for the in-browser reader: [cleaned-up, plain grayscale] for a second
-// try. Slow, so it is made only when that reader is really needed.
+// The same photo for the in-browser reader (lib/ocr.js cleans and flattens it).
+// Slow, so it is made only when that reader is really needed.
 export async function prepareForBasicReader(file, { rotation = 0, quad = null } = {}) {
   // enough pixels for small print: upscale small crops, shrink huge photos
-  const sized = scaleCanvas(await editedPhoto(file, { rotation, quad }), OCR_SIDE, { allowUpscale: true })
-  return [flattenLighting(sized), grayscale(sized)]
+  return scaleCanvas(await editedPhoto(file, { rotation, quad }), OCR_SIDE, { allowUpscale: true })
 }
 
 // Cover photo: optional crop, kept small (max 900px) so covers load fast and sync quickly.

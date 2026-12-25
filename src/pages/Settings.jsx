@@ -20,7 +20,6 @@ export default function Settings() {
     <main className="page narrow">
       <header className="page-head">
         <div>
-          <p className="eyebrow">Shruti</p>
           <h1>Settings</h1>
         </div>
       </header>

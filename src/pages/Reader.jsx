@@ -202,6 +202,12 @@ export default function Reader() {
     let pos = 0
     let group = null // words of the heading being built
     let hi = 0
+    // an empty line between paragraphs becomes a smaller gap
+    const between = (gap) =>
+      gap.split(/[ \t]*\n[ \t]*\n\s*/).forEach((part, k) => {
+        if (k) out.push(<span key={`g${pos}-${k}`} className="para-gap" />)
+        if (part) out.push(part)
+      })
     const word = (w, i) => (
       <span key={i} data-i={i} className={noted.has(i) ? 'w noted' : 'w'}>
         {w.text}
@@ -223,12 +229,12 @@ export default function Reader() {
         let gap = w.start > pos ? text.slice(pos, w.start) : ''
         if (group) gap = gap.replace(/^\s*\n\s*/, '') // and just after it
         group = null
-        if (gap) out.push(gap)
+        if (gap) between(gap)
         out.push(word(w, i))
       }
       pos = w.end
     })
-    if (pos < text.length) out.push(text.slice(pos))
+    if (pos < text.length) between(text.slice(pos))
     return out.map((o, k) =>
       o && o.h ? (
         <span key={'h' + o.h.id} className={`pg-heading ${o.h.level}`} role="heading" aria-level={o.h.level === 'chapter' ? 2 : 3}>
